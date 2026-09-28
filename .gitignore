@@ -1,0 +1,5 @@
+node_modules/
+public/uploads/
+cloudflared.exe
+*.log
+.DS_Store

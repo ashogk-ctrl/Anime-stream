@@ -1,0 +1,40 @@
+[
+  {
+    "id": "1790317127660",
+    "title": "TOMB RAIDER KING",
+    "genre": "Action",
+    "desc": "Tomb Raider King follows elite tomb raider Jooheon Suh, who travels 15 years into the past to exact revenge after being betrayed and left for dead by his greedy employer",
+    "rating": "9.1",
+    "year": "2026",
+    "cover": "/uploads/1790317265775-27liur.avif",
+    "banner": "/uploads/1790317227614-2ogcvk.avif",
+    "episodes": [
+      {
+        "num": 1,
+        "title": "Once Again from the End",
+        "duration": "23:02",
+        "thumb": "/uploads/1790316619619-ixg1or.jpg",
+        "video": "/uploads/1790316619629-jpkbfw.mp4"
+      },
+      {
+        "num": 2,
+        "title": "Those Who Seek to Own Relics",
+        "duration": "23:03",
+        "thumb": "/uploads/1790319869676-om6k0v.avif",
+        "video": "/uploads/1790319859682-v5h31q.mp4"
+      },
+      {
+        "num": 3,
+        "title": "One Suited for Domination",
+        "duration": "23:03",
+        "thumb": "/uploads/1790320879060-naijsg.avif",
+        "video": "/uploads/1790320864185-gbm3o8.mp4"
+      }
+    ],
+    "languages": [
+      "Korean"
+    ],
+    "views": 4,
+    "trending": false
+  }
+]
