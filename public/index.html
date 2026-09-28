@@ -399,6 +399,10 @@ nav.scrolled{background:rgba(7,10,18,.72);backdrop-filter:blur(16px);border-colo
 @keyframes figSpin{to{transform:rotateY(360deg)}}
 .fig-holo{position:relative;width:120px;height:230px;transform-style:preserve-3d;
   filter:drop-shadow(0 0 16px rgba(255,107,0,.4)) drop-shadow(0 0 40px rgba(124,92,255,.25))}
+.fig-video{width:100%;height:100%;object-fit:cover;border-radius:14px;display:block;
+  opacity:.92;mix-blend-mode:screen;
+  box-shadow:0 0 24px rgba(255,107,0,.35), inset 0 0 30px rgba(255,107,0,.12)}
+.fig-video{filter:saturate(1.15) contrast(1.08) brightness(1.05)}
 .fig-glow{position:absolute;inset:-18px;background:radial-gradient(circle,rgba(255,107,0,.15),rgba(124,92,255,.08) 55%,transparent 70%);filter:blur(6px)}
 .fig-body{position:relative;width:100%;height:100%;transform-style:preserve-3d;display:flex;flex-direction:column;align-items:center}
 .fig-head{position:relative;width:56px;height:60px;margin-top:2px}
@@ -761,29 +765,7 @@ nav.scrolled{background:rgba(7,10,18,.72);backdrop-filter:blur(16px);border-colo
             <div class="fig-ring"></div>
             <div class="fig-holo" id="figHolo">
               <div class="fig-glow"></div>
-              <div class="fig-body">
-                <div class="fig-head">
-                  <div class="fig-hair fig-hair-l"></div>
-                  <div class="fig-hair fig-hair-r"></div>
-                  <div class="fig-hair fig-hair-top"></div>
-                  <div class="fig-face">
-                    <span class="fig-eye l"></span>
-                    <span class="fig-eye r"></span>
-                    <span class="fig-mouth"></span>
-                  </div>
-                </div>
-                <div class="fig-torso">
-                  <div class="fig-collar"></div>
-                  <div class="fig-arm l"></div>
-                  <div class="fig-arm r"></div>
-                  <div class="fig-core"></div>
-                </div>
-                <div class="fig-legs">
-                  <div class="fig-leg l"></div>
-                  <div class="fig-leg r"></div>
-                </div>
-                <div class="fig-base"></div>
-              </div>
+              <video class="fig-video" id="figVideo" src="admin-holo.mp4" autoplay muted loop playsinline></video>
               <div class="fig-scan"></div>
               <div class="fig-particles" id="figParticles"></div>
             </div>
