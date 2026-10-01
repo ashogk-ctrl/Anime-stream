@@ -4,141 +4,61 @@ import multer from 'multer';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import { S3Client, GetObjectCommand, PutObjectCommand } from '@aws-sdk/client-s3';
 
-// AniList GraphQL client
-const ANILIST_URL = 'https://graphql.anilist.co';
+// Archive.org S3 config (from env or defaults)
+const ARCHIVE_ACCESS_KEY = process.env.ARCHIVE_ACCESS_KEY || 'pDDbXRpklF7FuvJd';
+const ARCHIVE_SECRET_KEY = process.env.ARCHIVE_SECRET_KEY || 'Yo34DeqWDQb4odqP';
+const ARCHIVE_S3_ENDPOINT = 'https://s3.us.archive.org';
+const ARCHIVE_BUCKET = 'animex-tomb-raider-king';
+const ARCHIVE_KEY = 'animes.json';
 
-async function anilistQuery(query, variables = {}) {
-  const res = await fetch(ANILIST_URL, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
-    body: JSON.stringify({ query, variables })
-  });
-  const data = await res.json();
-  if (data.errors) throw new Error(data.errors.map(e => e.message).join('; '));
-  return data.data;
+// S3 client for Archive.org
+const s3Client = new S3Client({
+  endpoint: ARCHIVE_S3_ENDPOINT,
+  region: 'us-east-1',
+  credentials: {
+    accessKeyId: ARCHIVE_ACCESS_KEY,
+    secretAccessKey: ARCHIVE_SECRET_KEY
+  },
+  forcePathStyle: true
+});
+
+// Load animes from Archive.org S3, fallback to local file
+async function readAnimes() {
+  try {
+    const cmd = new GetObjectCommand({ Bucket: ARCHIVE_BUCKET, Key: ARCHIVE_KEY });
+    const res = await s3Client.send(cmd);
+    const body = await res.Body.transformToString();
+    return JSON.parse(body);
+  } catch (e) {
+    console.warn('[Archive.org] Read failed, using local fallback:', e.message);
+    try {
+      return JSON.parse(fs.readFileSync(DATA_FILE, 'utf8'));
+    } catch (e2) {
+      return [];
+    }
+  }
 }
 
-const SEARCH_ANIME_QUERY = `
-  query ($search: String, $page: Int, $perPage: Int) {
-    Page(page: $page, perPage: $perPage) {
-      pageInfo { total, hasNextPage }
-      media(search: $search, type: ANIME, sort: [SEARCH_MATCH, POPULARITY_DESC]) {
-        id
-        title { romaji english native }
-        coverImage { extraLarge large }
-        bannerImage
-        description
-        season
-        seasonYear
-        episodes
-        duration
-        format
-        genres
-        averageScore
-        popularity
-        studios { nodes { name } }
-        airingSchedule(notYetAired: true, perPage: 1) { edges { node { episode, airingAt } } }
-        externalLinks { site, url }
-      }
-    }
+// Write animes to Archive.org S3 + local file
+async function writeAnimes(animes) {
+  const json = JSON.stringify(animes, null, 2);
+  // Always write local as cache
+  fs.writeFileSync(DATA_FILE, json);
+  // Write to Archive.org
+  try {
+    const cmd = new PutObjectCommand({
+      Bucket: ARCHIVE_BUCKET,
+      Key: ARCHIVE_KEY,
+      Body: json,
+      ContentType: 'application/json'
+    });
+    await s3Client.send(cmd);
+    console.log('[Archive.org] animes.json saved');
+  } catch (e) {
+    console.error('[Archive.org] Write failed:', e.message);
   }
-`;
-
-const GET_ANIME_QUERY = `
-  query ($id: Int) {
-    Media(id: $id, type: ANIME) {
-      id
-      title { romaji english native }
-      coverImage { extraLarge large }
-      bannerImage
-      description
-      season
-      seasonYear
-      episodes
-      duration
-      format
-      genres
-      averageScore
-      popularity
-      studios { nodes { name } }
-      airingSchedule { edges { node { episode, airingAt } } }
-      externalLinks { site, url }
-      characters(perPage: 10, sort: [ROLE, RELEVANCE]) {
-        edges {
-          node { name { full }, image { large } }
-          voiceActors(language: JAPANESE) { name { full }, language, image { large } }
-        }
-      }
-    }
-  }
-`;
-
-function mapAniListToLocal(media) {
-  const title = media.title.english || media.title.romaji || media.title.native;
-  const desc = media.description ? media.description.replace(/<[^>]+>/g, '').slice(0, 500) : 'No description';
-  const genres = media.genres ? media.genres.join(' • ') : 'Action';
-  const year = media.seasonYear ? String(media.seasonYear) : '2024';
-  const rating = media.averageScore ? (media.averageScore / 10).toFixed(1) : '8.5';
-  const cover = media.coverImage?.extraLarge || media.coverImage?.large || 'https://images.unsplash.com/photo-1578662996442-48f60103fc96?w=600&q=80';
-  const banner = media.bannerImage || cover;
-  
-  // Build episode list from airing schedule or total count
-  let episodes = [];
-  if (media.airingSchedule?.edges?.length) {
-    episodes = media.airingSchedule.edges.map(e => ({
-      num: e.node.episode,
-      title: `Episode ${e.node.episode}`,
-      duration: '24:00',
-      airDate: new Date(e.node.airingAt * 1000).toISOString().split('T')[0],
-      video: ''
-    }));
-  } else if (media.episodes) {
-    // Fallback: create placeholder episodes
-    const epCount = Math.min(media.episodes, 50);
-    episodes = Array.from({length: epCount}, (_, i) => ({
-      num: i + 1,
-      title: `Episode ${i + 1}`,
-      duration: '24:00',
-      video: ''
-    }));
-  } else {
-    episodes = [{num: 1, title: 'Episode 1', duration: '24:00', video: ''}];
-  }
-  
-  // Determine seasons from format/episodes
-  let seasonCount = 1;
-  if (media.format === 'TV' && media.episodes > 13) seasonCount = 2;
-  if (media.format === 'TV' && media.episodes > 26) seasonCount = 3;
-  if (media.format === 'TV' && media.episodes > 50) seasonCount = 4;
-  
-  // Assign season numbers to episodes
-  episodes = episodes.map((ep, i) => ({
-    ...ep,
-    season: Math.min(Math.floor(i / 12) + 1, seasonCount)
-  }));
-  
-  return {
-    id: Date.now().toString(), // local ID
-    anilistId: media.id,
-    title,
-    genre: genres,
-    desc,
-    rating,
-    year,
-    cover,
-    banner,
-    languages: ['Japanese', 'English'],
-    episodes,
-    views: 0,
-    trending: false,
-    anilistData: {
-      format: media.format,
-      studios: media.studios?.nodes?.map(s => s.name) || [],
-      externalLinks: media.externalLinks || [],
-      popularity: media.popularity
-    }
-  };
 }
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -152,6 +72,10 @@ fs.mkdirSync(UPLOAD_DIR, {recursive:true});
 fs.mkdirSync(path.dirname(DATA_FILE), {recursive:true});
 if(!fs.existsSync(DATA_FILE)) fs.writeFileSync(DATA_FILE, JSON.stringify([], null, 2));
 if(!fs.existsSync(LOG_FILE)) fs.writeFileSync(LOG_FILE, JSON.stringify([], null, 2));
+
+// Initialize: load from Archive.org on startup
+let animesCache = [];
+readAnimes().then(a => { animesCache = a; console.log(`[Init] Loaded ${a.length} animes from Archive.org`); }).catch(e => console.error('[Init] Load failed:', e.message));
 
 app.use(cors());
 app.use(express.json({limit:'50mb'}));
@@ -175,10 +99,6 @@ const storage = multer.diskStorage({
 });
 const upload = multer({storage, limits:{fileSize: 1024*1024*1024}});
 
-function readAnimes(){
-  try { return JSON.parse(fs.readFileSync(DATA_FILE,'utf8')); } catch(e){ return []; }
-}
-function writeAnimes(a){ fs.writeFileSync(DATA_FILE, JSON.stringify(a,null,2)); }
 function readLogins(){
   try { return JSON.parse(fs.readFileSync(LOG_FILE,'utf8')); } catch(e){ return []; }
 }
