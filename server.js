@@ -5,6 +5,142 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 
+// AniList GraphQL client
+const ANILIST_URL = 'https://graphql.anilist.co';
+
+async function anilistQuery(query, variables = {}) {
+  const res = await fetch(ANILIST_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+    body: JSON.stringify({ query, variables })
+  });
+  const data = await res.json();
+  if (data.errors) throw new Error(data.errors.map(e => e.message).join('; '));
+  return data.data;
+}
+
+const SEARCH_ANIME_QUERY = `
+  query ($search: String, $page: Int, $perPage: Int) {
+    Page(page: $page, perPage: $perPage) {
+      pageInfo { total, hasNextPage }
+      media(search: $search, type: ANIME, sort: [SEARCH_MATCH, POPULARITY_DESC]) {
+        id
+        title { romaji english native }
+        coverImage { extraLarge large }
+        bannerImage
+        description
+        season
+        seasonYear
+        episodes
+        duration
+        format
+        genres
+        averageScore
+        popularity
+        studios { nodes { name } }
+        airingSchedule(notYetAired: true, perPage: 1) { edges { node { episode, airingAt } } }
+        externalLinks { site, url }
+      }
+    }
+  }
+`;
+
+const GET_ANIME_QUERY = `
+  query ($id: Int) {
+    Media(id: $id, type: ANIME) {
+      id
+      title { romaji english native }
+      coverImage { extraLarge large }
+      bannerImage
+      description
+      season
+      seasonYear
+      episodes
+      duration
+      format
+      genres
+      averageScore
+      popularity
+      studios { nodes { name } }
+      airingSchedule { edges { node { episode, airingAt } } }
+      externalLinks { site, url }
+      characters(perPage: 10, sort: [ROLE, RELEVANCE]) {
+        edges {
+          node { name { full }, image { large } }
+          voiceActors(language: JAPANESE) { name { full }, language, image { large } }
+        }
+      }
+    }
+  }
+`;
+
+function mapAniListToLocal(media) {
+  const title = media.title.english || media.title.romaji || media.title.native;
+  const desc = media.description ? media.description.replace(/<[^>]+>/g, '').slice(0, 500) : 'No description';
+  const genres = media.genres ? media.genres.join(' • ') : 'Action';
+  const year = media.seasonYear ? String(media.seasonYear) : '2024';
+  const rating = media.averageScore ? (media.averageScore / 10).toFixed(1) : '8.5';
+  const cover = media.coverImage?.extraLarge || media.coverImage?.large || 'https://images.unsplash.com/photo-1578662996442-48f60103fc96?w=600&q=80';
+  const banner = media.bannerImage || cover;
+  
+  // Build episode list from airing schedule or total count
+  let episodes = [];
+  if (media.airingSchedule?.edges?.length) {
+    episodes = media.airingSchedule.edges.map(e => ({
+      num: e.node.episode,
+      title: `Episode ${e.node.episode}`,
+      duration: '24:00',
+      airDate: new Date(e.node.airingAt * 1000).toISOString().split('T')[0],
+      video: ''
+    }));
+  } else if (media.episodes) {
+    // Fallback: create placeholder episodes
+    const epCount = Math.min(media.episodes, 50);
+    episodes = Array.from({length: epCount}, (_, i) => ({
+      num: i + 1,
+      title: `Episode ${i + 1}`,
+      duration: '24:00',
+      video: ''
+    }));
+  } else {
+    episodes = [{num: 1, title: 'Episode 1', duration: '24:00', video: ''}];
+  }
+  
+  // Determine seasons from format/episodes
+  let seasonCount = 1;
+  if (media.format === 'TV' && media.episodes > 13) seasonCount = 2;
+  if (media.format === 'TV' && media.episodes > 26) seasonCount = 3;
+  if (media.format === 'TV' && media.episodes > 50) seasonCount = 4;
+  
+  // Assign season numbers to episodes
+  episodes = episodes.map((ep, i) => ({
+    ...ep,
+    season: Math.min(Math.floor(i / 12) + 1, seasonCount)
+  }));
+  
+  return {
+    id: Date.now().toString(), // local ID
+    anilistId: media.id,
+    title,
+    genre: genres,
+    desc,
+    rating,
+    year,
+    cover,
+    banner,
+    languages: ['Japanese', 'English'],
+    episodes,
+    views: 0,
+    trending: false,
+    anilistData: {
+      format: media.format,
+      studios: media.studios?.nodes?.map(s => s.name) || [],
+      externalLinks: media.externalLinks || [],
+      popularity: media.popularity
+    }
+  };
+}
+
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
 const PORT = process.env.PORT || 3007;
@@ -105,6 +241,87 @@ app.get('/api/animes/:id', (req,res)=>{
   const a = readAnimes().find(x=>x.id===req.params.id);
   if(!a) return res.status(404).json({error:'not found'});
   res.json(a);
+});
+
+// multer / upload errors -> JSON (prevents <!DOCTYPE> crash)
+app.use((err, req, res, next)=>{
+  if(err && err.code==='LIMIT_FILE_SIZE'){
+    const maxMB = Math.round((err.limit|| (1024*1024*1024)) / (1024*1024));
+    return res.status(413).json({error:`File too large — max ${maxMB} MB per file. Compress first: ffmpeg -i input.mp4 -vcodec libx264 -crf 28 -preset fast output.mp4`});
+  }
+  if(err && err instanceof multer.MulterError){
+    return res.status(400).json({error: err.message});
+  }
+  if(err){
+    console.error('Server error:', err.message);
+    return res.status(500).json({error: err.message || 'Server error'});
+  }
+  next();
+});
+// --- AniList Integration ---
+// Search AniList
+app.get('/api/anilist/search', async (req, res) => {
+  console.log('[DEBUG] AniList search hit:', req.query, req.path);
+  const { q, page = 1, perPage = 10 } = req.query;
+  if (!q) return res.status(400).json({ error: 'Query required' });
+  try {
+    const data = await anilistQuery(SEARCH_ANIME_QUERY, { search: q, page: parseInt(page), perPage: parseInt(perPage) });
+    res.json(data.Page.media.map(mapAniListToLocal));
+  } catch (e) {
+    res.status(500).json({ error: e.message });
+  }
+});
+
+// Get AniList details by ID
+app.get('/api/anilist/:id', async (req, res) => {
+  try {
+    const data = await anilistQuery(GET_ANIME_QUERY, { id: parseInt(req.params.id) });
+    if (!data.Media) return res.status(404).json({ error: 'Not found' });
+    res.json(mapAniListToLocal(data.Media));
+  } catch (e) {
+    res.status(500).json({ error: e.message });
+  }
+});
+
+// Import from AniList -> create local entry
+app.post('/api/anilist/import', async (req, res) => {
+  const { anilistId } = req.body;
+  if (!anilistId) return res.status(400).json({ error: 'anilistId required' });
+  try {
+    const data = await anilistQuery(GET_ANIME_QUERY, { id: parseInt(anilistId) });
+    if (!data.Media) return res.status(404).json({ error: 'Not found' });
+    const anime = mapAniListToLocal(data.Media);
+    const animes = readAnimes();
+    // Check if already imported
+    const existing = animes.find(a => a.anilistId === data.Media.id);
+    if (existing) return res.status(409).json({ error: 'Already imported', anime: existing });
+    animes.unshift(anime);
+    writeAnimes(animes);
+    res.json(anime);
+  } catch (e) {
+    res.status(500).json({ error: e.message });
+  }
+});
+
+// Sync episode airing schedule
+app.post('/api/anilist/sync/:localId', async (req, res) => {
+  try {
+    const animes = readAnimes();
+    const idx = animes.findIndex(a => a.id === req.params.localId);
+    if (idx === -1) return res.status(404).json({ error: 'Not found locally' });
+    const localAnime = animes[idx];
+    if (!localAnime.anilistId) return res.status(400).json({ error: 'Not imported from AniList' });
+    
+    const data = await anilistQuery(GET_ANIME_QUERY, { id: localAnime.anilistId });
+    if (!data.Media) return res.status(404).json({ error: 'Not found on AniList' });
+    const mapped = mapAniListToLocal(data.Media);
+    animes[idx].episodes = mapped.episodes;
+    animes[idx].anilistData = mapped.anilistData;
+    writeAnimes(animes);
+    res.json(animes[idx]);
+  } catch (e) {
+    res.status(500).json({ error: e.message });
+  }
 });
 
 // upload anime (admin) — now supports mp4 video uploads per episode
@@ -294,19 +511,7 @@ app.use((req,res,next)=>{
   if(req.path.startsWith('/api/')) return res.status(404).json({error:'not found: '+req.originalUrl});
   next();
 });
-// multer / upload errors -> JSON (prevents <!DOCTYPE> crash)
-app.use((err, req, res, next)=>{
-  if(err && err.code==='LIMIT_FILE_SIZE'){
-    const maxMB = Math.round((err.limit|| (1024*1024*1024)) / (1024*1024));
-    return res.status(413).json({error:`File too large — max ${maxMB} MB per file. Compress first: ffmpeg -i input.mp4 -vcodec libx264 -crf 28 -preset fast output.mp4`});
-  }
-  if(err && err instanceof multer.MulterError){
-    return res.status(400).json({error: err.message});
-  }
-  if(err){
-    console.error('Server error:', err.message);
-    return res.status(500).json({error: err.message || 'Server error'});
-  }
-  next();
-});
+
+
+
 app.listen(PORT, '0.0.0.0', ()=>console.log(`ANIME STREAM on http://localhost:${PORT} — storage: local disk`));
