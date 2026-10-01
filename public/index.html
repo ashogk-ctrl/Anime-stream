@@ -806,13 +806,23 @@ nav.scrolled{background:rgba(7,10,18,.72);backdrop-filter:blur(16px);border-colo
           </div>
 
           <div class="studio-section">
-            <div class="studio-label"><i>✦</i> TITLE & IDENTITY</div>
-            <input id="aTitle" class="input" placeholder="e.g. Chainsaw Man — Season 2" oninput="updatePreview()"/>
-            <div class="preview-card" id="previewCard" style="display:none">
-              <img id="pvCover" src="https://images.unsplash.com/photo-1578662996442-48f60103fc96?w=200&q=80"/>
-              <div><b id="pvTitle">Untitled</b><br/><small id="pvMeta">Action • 2024 • 8.5★</small><br/><small id="pvDesc" style="color:#d6ddff;opacity:.7;display:block;margin-top:4px;max-width:320px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">No description yet</small></div>
-            </div>
-          </div>
+                    <div class="studio-label"><i>✦</i> TITLE & IDENTITY</div>
+                    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:8px">
+                      <input id="aTitle" class="input" placeholder="e.g. Chainsaw Man — Season 2" oninput="updatePreview()" style="flex:1;min-width:280px"/>
+                      <button type="button" class="btn-small" id="anilistSearchBtn" onclick="toggleAnilistSearch()" style="white-space:nowrap">🔍 Search AniList</button>
+                    </div>
+                    <div id="anilistSearchPanel" style="display:none;margin-top:8px;padding:12px;background:rgba(255,107,0,.05);border:1px solid rgba(255,107,0,.15);border-radius:12px">
+                      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:8px">
+                        <input id="anilistSearchInput" class="input" placeholder="Search AniList… (e.g. demon slayer)" style="flex:1;min-width:280px" oninput="debounceAnilistSearch(this.value)"/>
+                        <span id="anilistSearchStatus" style="font-size:11px;color:var(--muted);font-family:'JetBrains Mono',monospace"></span>
+                      </div>
+                      <div id="anilistResults" style="display:grid;gap:8px;max-height:300px;overflow:auto"></div>
+                    </div>
+                    <div class="preview-card" id="previewCard" style="display:none">
+                      <img id="pvCover" src="https://images.unsplash.com/photo-1578662996442-48f60103fc96?w=200&q=80"/>
+                      <div><b id="pvTitle">Untitled</b><br/><small id="pvMeta">Action • 2024 • 8.5★</small><br/><small id="pvDesc" style="color:#d6ddff;opacity:.7;display:block;margin-top:4px;max-width:320px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">No description yet</small></div>
+                    </div>
+                  </div>
 
           <div class="studio-section">
             <div class="studio-label"><i>◐</i> GENRE / YEAR / RATING</div>
@@ -2343,6 +2353,147 @@ async function clearLoginHistory(){
   await fetchJson('/api/logins',{method:'DELETE'});
   loginLogs=[];
   renderLoginHistory();
+}
+
+// AniList search integration
+let anilistSearchTimer = null;
+let anilistSearchResults = [];
+
+function toggleAnilistSearch() {
+  const panel = document.getElementById('anilistSearchPanel');
+  const btn = document.getElementById('anilistSearchBtn');
+  const isHidden = panel.style.display === 'none';
+  panel.style.display = isHidden ? 'block' : 'none';
+  btn.textContent = isHidden ? '✕ Close Search' : '🔍 Search AniList';
+  if (isHidden) {
+    document.getElementById('anilistSearchInput').focus();
+    document.getElementById('anilistSearchInput').value = document.getElementById('aTitle').value || '';
+    debounceAnilistSearch(document.getElementById('anilistSearchInput').value);
+  }
+}
+
+function debounceAnilistSearch(query) {
+  const status = document.getElementById('anilistSearchStatus');
+  clearTimeout(anilistSearchTimer);
+  status.textContent = query.trim() ? 'Searching…' : '';
+  anilistSearchTimer = setTimeout(() => {
+    if (query.trim()) searchAnilist(query.trim());
+    else {
+      document.getElementById('anilistResults').innerHTML = '';
+      status.textContent = '';
+    }
+  }, 300);
+}
+
+async function searchAnilist(query) {
+  const resultsEl = document.getElementById('anilistResults');
+  const status = document.getElementById('anilistSearchStatus');
+  try {
+    const data = await fetchJson(`/api/anilist/search?q=${encodeURIComponent(query)}`);
+    anilistSearchResults = data;
+    if (!data.length) {
+      resultsEl.innerHTML = '<div style="color:var(--muted);padding:12px;text-align:center">No results</div>';
+      status.textContent = 'No matches';
+      return;
+    }
+    status.textContent = `${data.length} result${data.length!==1?'s':''}`;
+    resultsEl.innerHTML = data.map((anime, i) => `
+      <div style="display:flex;gap:12px;align-items:center;background:#0e1220;border:1px solid #232a44;border-radius:10px;padding:8px;cursor:pointer;transition:.2s" 
+           onmouseover="this.style.borderColor='rgba(255,107,0,.4)'" 
+           onmouseout="this.style.borderColor='#232a44'"
+           onclick="importFromAnilist(${i})">
+        <img src="${anime.cover}" style="width:60px;height:84px;object-fit:cover;border-radius:6px;border:1px solid rgba(255,255,255,.08)" />
+        <div style="flex:1;min-width:0">
+          <div style="font-weight:800;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${anime.title}</div>
+          <div style="font-size:11px;color:var(--muted);margin-top:2px">${anime.genre || ''}</div>
+          <div style="font-size:11px;color:#ffb38a;margin-top:2px;display:flex;gap:8px;flex-wrap:wrap">
+            <span>★ ${anime.rating}</span>
+            <span>${anime.year || ''}</span>
+            <span>${anime.episodes?.length || 0} eps</span>
+            <span>${anime.anilistData?.format || ''}</span>
+          </div>
+        </div>
+        <button class="btn-small" style="flex:0 0 auto" onclick="event.stopPropagation(); importFromAnilist(${i})">Import</button>
+      </div>
+    `).join('');
+  } catch (e) {
+    status.textContent = 'Error: ' + e.message;
+    resultsEl.innerHTML = '';
+  }
+}
+
+async function importFromAnilist(index) {
+  const anime = anilistSearchResults[index];
+  if (!anime) return;
+  try {
+    const btn = event.target.closest('button');
+    if (btn) { btn.disabled = true; btn.textContent = 'Importing…'; }
+    const data = await fetchJson('/api/anilist/import', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ anilistId: anime.anilistId })
+    });
+    fillFormFromAnilist(data);
+    document.getElementById('anilistSearchPanel').style.display = 'none';
+    document.getElementById('anilistSearchBtn').textContent = '🔍 Search AniList';
+    toast('Imported: ' + data.title);
+  } catch (e) {
+    toast('Import failed: ' + e.message, 'err');
+  } finally {
+    const btn = event.target.closest('button');
+    if (btn) { btn.disabled = false; btn.textContent = 'Import'; }
+  }
+}
+
+function fillFormFromAnilist(anime) {
+  // Fill all form fields from imported anime
+  document.getElementById('aTitle').value = anime.title;
+  document.getElementById('aGenre').value = anime.genre || '';
+  document.getElementById('aYear').value = anime.year || '';
+  document.getElementById('aRating').value = anime.rating || '';
+  document.getElementById('aDesc').value = anime.desc || '';
+  document.getElementById('aCoverUrl').value = anime.cover || '';
+  document.getElementById('aBannerUrl').value = anime.banner || '';
+  document.getElementById('aEps').value = '';
+  
+  // Episodes builder
+  epRows = (anime.episodes || []).map(e => ({
+    title: e.title, 
+    duration: e.duration || '24:00', 
+    season: e.season || 1, 
+    videoFile: null, 
+    videoName: '', 
+    thumbFile: null, 
+    existingVideo: e.video || '', 
+    existingThumb: e.thumb || ''
+  }));
+  if (!epRows.length) epRows = [{title:'Episode 1', duration:'24:00', season:1, videoFile:null, videoName:'', thumbFile:null, existingVideo:'', existingThumb:''}];
+  
+  // Languages
+  selectedLangs = (anime.languages && anime.languages.length) ? [...anime.languages] : ['Japanese','English'];
+  renderLangChips();
+  
+  // Preview images
+  const pv = document.getElementById('pvCover'); 
+  if (pv) pv.src = anime.cover; 
+  document.getElementById('uzCoverPreview').src = anime.cover; 
+  document.getElementById('uzCoverPreview').classList.add('show'); 
+  document.getElementById('uzBannerPreview').src = anime.banner; 
+  document.getElementById('uzBannerPreview').classList.add('show');
+  
+  // Reset other fields
+  document.getElementById('aTrending').checked = false;
+  document.getElementById('aViews').value = '';
+  document.getElementById('aCover').value = '';
+  document.getElementById('aBanner').value = '';
+  document.getElementById('uzCover').classList.remove('has-file');
+  document.getElementById('uzBanner').classList.remove('has-file');
+  document.getElementById('previewCard').style.display = 'flex';
+  
+  updatePreview();
+  renderEpBuilder();
+  window.scrollTo({top:0, behavior:'smooth'});
+  navTo('admin');
 }
 
 // browse filters duplicate
