@@ -14,21 +14,24 @@
         "title": "Once Again from the End",
         "duration": "23:02",
         "thumb": "https://archive.org/download/animex-tomb-raider-king/ep1-thumb.jpg",
-        "video": "https://archive.org/download/animex-tomb-raider-king/ep1-once-again-from-the-end.mp4"
+        "video": "https://archive.org/download/animex-tomb-raider-king/1790316619629-jpkbfw.mp4",
+        "season": 1
       },
       {
         "num": 2,
         "title": "Those Who Seek to Own Relics",
         "duration": "23:03",
         "thumb": "https://archive.org/download/animex-tomb-raider-king/ep2-thumb.avif",
-        "video": "https://archive.org/download/animex-tomb-raider-king/ep2-those-who-seek-to-own-relics.mp4"
+        "video": "https://archive.org/download/animex-tomb-raider-king/1790319859682-v5h31q.mp4",
+        "season": 1
       },
       {
         "num": 3,
         "title": "One Suited for Domination",
         "duration": "23:03",
         "thumb": "https://archive.org/download/animex-tomb-raider-king/ep3-thumb.avif",
-        "video": "https://archive.org/download/animex-tomb-raider-king/ep3-one-suited-for-domination.mp4"
+        "video": "https://archive.org/download/animex-tomb-raider-king/1790320864185-gbm3o8.mp4",
+        "season": 2
       }
     ],
     "languages": [

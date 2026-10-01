@@ -268,6 +268,8 @@ nav.scrolled{background:rgba(7,10,18,.72);backdrop-filter:blur(16px);border-colo
   color:#c3c9dd;font-weight:800;font-size:11px;cursor:pointer;transition:.18s}
 .lang-chip:hover{border-color:rgba(248,96,0,.5);color:#fff}
 .lang-chip.active{background:linear-gradient(135deg,#f86000,#ff8c32);border-color:transparent;color:#fff}
+.pf-seasons{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.pf-seasons .dd-btn{min-width:70px;justify-content:space-between}
 .vol{display:flex;align-items:center;gap:7px}
 .pbar-div{width:1px;height:26px;background:rgba(255,255,255,.1);margin:0 2px;flex:0 0 1px}
 .vslider{-webkit-appearance:none;appearance:none;width:86px;height:4px;border-radius:999px;
@@ -618,7 +620,7 @@ nav.scrolled{background:rgba(7,10,18,.72);backdrop-filter:blur(16px);border-colo
 <div id="loginTransition">
   <div style="width:72px;height:72px;border:3px solid rgba(255,107,0,.15);border-top-color:#ff6b00;border-radius:50%;animation:spin 1s linear infinite"></div>
   <div style="margin-top:14px;font-weight:900;letter-spacing:.08em">ENTERING ANIMEX…</div>
-  <div style="margin-top:6px;color:#9aa3c7;font-size:12px;font-family:'JetBrains Mono',monospace">syncing catalog • preparing player</div>
+  <div style="margin-top:6px;color:#9aa3c7;font-size:12px;font-family:"JetBrains Mono",monospace">syncing catalog • preparing player</div>
 </div>
 
 <!-- LOGIN -->
@@ -646,7 +648,7 @@ nav.scrolled{background:rgba(7,10,18,.72);backdrop-filter:blur(16px);border-colo
           </div>
         </div>
       </div>
-      <div style="font-size:11px;color:rgba(255,255,255,.6);font-family:'JetBrains Mono',monospace">SCROLL ANIMATION • GLASS MORPHISM • ADMIN UPLOAD</div>
+      <div style="font-size:11px;color:rgba(255,255,255,.6);font-family:"JetBrains Mono",monospace">SCROLL ANIMATION • GLASS MORPHISM • ADMIN UPLOAD</div>
     </div>
     <div class="login-right" style="position:relative">
       <div id="loginOverlay"><div style="text-align:center"><div style="width:44px;height:44px;border:3px solid rgba(255,107,0,.15);border-top-color:#ff6b00;border-radius:50%;animation:spin 1s linear infinite;margin:0 auto"></div><div style="margin-top:10px;font-weight:800;font-size:12px;letter-spacing:.08em">SIGNING IN…</div></div></div>
@@ -673,7 +675,7 @@ nav.scrolled{background:rgba(7,10,18,.72);backdrop-filter:blur(16px);border-colo
 
       <div id="loginError"></div>
       <div class="hint" id="loginHint">Demo mode: email/password is local only. For real Google auth, set your Client ID in <b>GOOGLE_CLIENT_ID</b> below.</div>
-      <div style="margin-top:10px;color:#9aa3c7;font-size:11px;font-family:'JetBrains Mono',monospace;text-align:center">By signing in you agree to binge responsibly 🍥</div>
+      <div style="margin-top:10px;color:#9aa3c7;font-size:11px;font-family:"JetBrains Mono",monospace;text-align:center">By signing in you agree to binge responsibly 🍥</div>
     </div>
   </div>
 </div>
@@ -735,7 +737,7 @@ nav.scrolled{background:rgba(7,10,18,.72);backdrop-filter:blur(16px);border-colo
     </div>
 
     <div class="section reveal">
-      <div class="section-head"><h2>Browse All</h2><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><div class="sortbar"><select id="sortSel" onchange="onSort(this.value)"><option value="new">Newest</option><option value="rating">Rating</option><option value="year">Year</option><option value="title">A-Z</option></select></div><span style="color:var(--muted);font-size:12px;font-family:'JetBrains Mono',monospace" id="countLabel"></span></div></div>
+      <div class="section-head"><h2>Browse All</h2><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><div class="sortbar"><select id="sortSel" onchange="onSort(this.value)"><option value="new">Newest</option><option value="rating">Rating</option><option value="year">Year</option><option value="title">A-Z</option></select></div><span style="color:var(--muted);font-size:12px;font-family:"JetBrains Mono",monospace" id="countLabel"></span></div></div>
       <div class="grid" id="browseGrid"></div>
     </div>
 
@@ -831,7 +833,7 @@ nav.scrolled{background:rgba(7,10,18,.72);backdrop-filter:blur(16px);border-colo
               <div style="display:flex;align-items:center;gap:6px">
                 <label class="label" style="margin:0;min-width:40px">VIEWS</label>
                 <input id="aViews" class="input" type="number" min="0" style="width:130px" placeholder="e.g. 12000"/>
-                <span style="color:var(--muted);font-size:11px;font-family:'JetBrains Mono',monospace">manual or auto</span>
+                <span style="color:var(--muted);font-size:11px;font-family:"JetBrains Mono",monospace">manual or auto</span>
               </div>
             </div>
           </div>
@@ -907,8 +909,8 @@ nav.scrolled{background:rgba(7,10,18,.72);backdrop-filter:blur(16px);border-colo
               <div class="ep-head"><b id="epCountLabel">1 EPISODE</b><button type="button" class="btn-small" onclick="addEpisodeRow()">+ Add Episode</button></div>
               <div class="ep-list" id="epList"></div>
             </div>
-            <details style="margin-top:8px"><summary style="cursor:pointer;color:var(--muted);font-size:11px;font-family:'JetBrains Mono',monospace">Advanced — paste JSON instead</summary>
-              <textarea id="aEps" class="input" rows="4" placeholder='[{"num":1,"title":"Episode 1","duration":"24:00","thumb":"https://...","video":"https://..."}]' style="font-family:'JetBrains Mono',monospace;font-size:12px;margin-top:8px"></textarea>
+            <details style="margin-top:8px"><summary style="cursor:pointer;color:var(--muted);font-size:11px;font-family:"JetBrains Mono",monospace">Advanced — paste JSON instead</summary>
+              <textarea id="aEps" class="input" rows="4" placeholder='[{"num":1,"title":"Episode 1","duration":"24:00","thumb":"https://...","video":"https://..."}]' style="font-family:"JetBrains Mono",monospace;font-size:12px;margin-top:8px"></textarea>
               <div class="json-hint">JSON overrides builder if not empty — supports thumb + video per episode</div>
             </details>
           </div>
@@ -957,6 +959,16 @@ nav.scrolled{background:rgba(7,10,18,.72);backdrop-filter:blur(16px);border-colo
         <button class="btn-small" onclick="document.getElementById('epsWrap').scrollIntoView({behavior:'smooth',block:'start'})"> Episodes</button>
         <button class="btn-small" onclick="shareDetail()">Share ↗</button>
       </div>
+      <div class="pf-seasons" id="pfSeasons" style="display:flex;gap:8px;align-items:center;margin-top:14px;flex-wrap:wrap">
+        <span class="pf-key" style="min-width:auto">SEASON</span>
+        <div class="dd" id="pfSeasonDD">
+          <button type="button" class="pbtn dd-btn" onclick="togglePfSeasonMenu(event)" aria-haspopup="listbox">
+            <span id="pfSeasonLabel">S1</span>
+            <svg class="dd-chev" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>
+          </button>
+          <div class="dd-menu" id="pfSeasonMenu" role="listbox"></div>
+        </div>
+      </div>
       <p class="pf-desc" id="pfDesc"></p>
       <div class="pf-langs" id="pfLangs"></div>
     </div>
@@ -996,23 +1008,32 @@ nav.scrolled{background:rgba(7,10,18,.72);backdrop-filter:blur(16px);border-colo
       <span class="pbar-sp"></span>
 
       <span class="pbar-lab">Speed</span>
-      <div class="dd" id="speedDD">
-        <button type="button" class="pbtn dd-btn" onclick="toggleSpeedMenu(event)" aria-haspopup="listbox">
-          <span id="speedLabel">1×</span>
-          <svg class="dd-chev" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>
-        </button>
-        <div class="dd-menu" id="speedMenu" role="listbox">
-          <button type="button" class="dd-item" data-v="0.5" onclick="pickSpeed('0.5',this)">0.5×</button>
-          <button type="button" class="dd-item" data-v="0.75" onclick="pickSpeed('0.75',this)">0.75×</button>
-          <button type="button" class="dd-item" data-v="1" onclick="pickSpeed('1',this)">1×</button>
-          <button type="button" class="dd-item" data-v="1.25" onclick="pickSpeed('1.25',this)">1.25×</button>
-          <button type="button" class="dd-item" data-v="1.5" onclick="pickSpeed('1.5',this)">1.5×</button>
-          <button type="button" class="dd-item" data-v="1.75" onclick="pickSpeed('1.75',this)">1.75×</button>
-          <button type="button" class="dd-item" data-v="2" onclick="pickSpeed('2',this)">2×</button>
-        </div>
-      </div>
+            <div class="dd" id="speedDD">
+              <button type="button" class="pbtn dd-btn" onclick="toggleSpeedMenu(event)" aria-haspopup="listbox">
+                <span id="speedLabel">1×</span>
+                <svg class="dd-chev" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>
+              </button>
+              <div class="dd-menu" id="speedMenu" role="listbox">
+                <button type="button" class="dd-item" data-v="0.5" onclick="pickSpeed('0.5',this)">0.5×</button>
+                <button type="button" class="dd-item" data-v="0.75" onclick="pickSpeed('0.75',this)">0.75×</button>
+                <button type="button" class="dd-item" data-v="1" onclick="pickSpeed('1',this)">1×</button>
+                <button type="button" class="dd-item" data-v="1.25" onclick="pickSpeed('1.25',this)">1.25×</button>
+                <button type="button" class="dd-item" data-v="1.5" onclick="pickSpeed('1.5',this)">1.5×</button>
+                <button type="button" class="dd-item" data-v="1.75" onclick="pickSpeed('1.75',this)">1.75×</button>
+                <button type="button" class="dd-item" data-v="2" onclick="pickSpeed('2',this)">2×</button>
+              </div>
+            </div>
 
-      <span class="pbar-lab">Audio</span>
+            <span class="pbar-lab">Season</span>
+            <div class="dd" id="seasonDD">
+              <button type="button" class="pbtn dd-btn" onclick="toggleSeasonMenu(event)" aria-haspopup="listbox">
+                <span id="seasonLabel">S1</span>
+                <svg class="dd-chev" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>
+              </button>
+              <div class="dd-menu" id="seasonMenu" role="listbox"></div>
+            </div>
+
+            <span class="pbar-lab">Audio</span>
       <div class="pchips" id="playerLangs"></div>
 
       <button class="pbtn" id="btnNext" title="Next episode" onclick="playerNextEp()">Next ep ▶</button>
@@ -1626,33 +1647,15 @@ function openDetail(id){
   updateTransportUI();
   renderPlayerLangs();
 
-  // episode grid
-  setText('epsTitle', a.title);
-  setText('epsSub', `${seasons} Season${seasons>1?'s':''} · ${eps.length} Episode${eps.length===1?'':'s'}${watchedCount?` · ${watchedCount} watched`:''}`);
-  document.getElementById('episodeList').innerHTML = eps.map(ep=>{
-    const pct=epProgressPct(a.id, ep.num);
-    const watched=isEpWatched(a.id, ep.num);
-    const state = ep.video ? (watched?'<span class="ok">● Watched</span>':'<span class="new">● Ready</span>') : '<span>Trailer only</span>';
-    return `<div class="epc ${watched?'watched':''}" data-ep="${ep.num}" onclick="playCurrent(true, ${ep.num})">
-      <div class="epc-thumb">
-        <img src="${ep.thumb||a.cover}" loading="lazy"/>
-        <span class="epc-num">EP ${ep.num}</span>
-        ${ep.duration?`<span class="epc-dur">${esc(ep.duration)}</span>`:''}
-        ${pct?`<div class="epc-bar"><i style="width:${pct}%"></i></div>`:''}
-        <div class="epc-play"><span>▶</span></div>
-      </div>
-      <div class="epc-meta">
-        <b>${esc(ep.title||`Episode ${ep.num}`)}</b>
-        <small>${state}</small>
-      </div>
-    </div>`;
-  }).join('') || `<div class="empty">No episodes uploaded yet.</div>`;
+  // init season from first episode's season or default to 1
+  currentSeason = eps.length ? (eps[0].season || 1) : 1;
+  syncSeasonUI();
+  renderEpisodeGrid();
 
   document.getElementById('detail').classList.add('show');
   document.body.style.overflow='hidden';
   try{ history.pushState({detail:id, view:'detail'}, '', '#detail-'+id); }catch(e){}
-}
-function pfPlayFirst(){
+}function pfPlayFirst(){
   const eps=currentDetail?.episodes||[];
   if(!eps.length) return toast('No episodes yet','err');
   playCurrent(true, eps[0].num);
@@ -1777,6 +1780,56 @@ function pickSpeed(v, el){
 }
 document.addEventListener('click', (e)=>{ closeSpeedMenu(); });
 document.addEventListener('keydown', (e)=>{ if(e.key==='Escape') closeSpeedMenu(); });
+
+// season dropdown
+let currentSeason = 1;
+function syncSeasonUI(){
+  const lab=document.getElementById('seasonLabel');
+  const eps=currentDetail?.episodes||[];
+  const seasons=[...new Set(eps.map(e=>e.season||1))].sort((a,b)=>a-b);
+  if(lab) lab.textContent = 'Season '+(currentSeason||1);
+  const menu=document.getElementById('seasonMenu');
+  if(menu){
+    menu.innerHTML = seasons.map(s=>`<button type="button" class="dd-item ${(s===currentSeason)?'active':''}" onclick="pickSeason(${s},this)">Season ${s}</button>`).join('');
+  }
+}
+function toggleSeasonMenu(e){
+  e=e||event; if(e) e.stopPropagation();
+  syncSeasonUI();
+  document.getElementById('seasonDD').classList.toggle('open');
+}
+function closeSeasonMenu(){ document.getElementById('seasonDD').classList.remove('open'); }
+function pickSeason(s, el){
+  currentSeason = s;
+  closeSeasonMenu();
+  syncSeasonUI();
+  // re-render episode grid for this season
+  renderEpisodeGrid();
+}
+document.addEventListener('click', (e)=>{ closeSeasonMenu(); });
+document.addEventListener('keydown', (e)=>{ if(e.key==='Escape') closeSeasonMenu(); });
+
+// profile season dropdown
+function syncPfSeasonUI(){
+  const lab=document.getElementById('pfSeasonLabel');
+  const eps=currentDetail?.episodes||[];
+  const seasons=[...new Set(eps.map(e=>e.season||1))].sort((a,b)=>a-b);
+  if(lab) lab.textContent = 'Season '+(currentSeason||1);
+  const menu=document.getElementById('pfSeasonMenu');
+  if(menu){
+    menu.innerHTML = seasons.map(s=>`<button type="button" class="dd-item ${(s===currentSeason)?'active':''}" onclick="pickSeason(${s},this)">Season ${s}</button>`).join('');
+  }
+}
+function togglePfSeasonMenu(e){
+  e=e||event; if(e) e.stopPropagation();
+  syncPfSeasonUI();
+  document.getElementById('pfSeasonDD').classList.toggle('open');
+}
+document.addEventListener('click', (e)=>{ 
+  const dd=document.getElementById('pfSeasonDD');
+  if(dd && !dd.contains(e.target)) dd.classList.remove('open');
+});
+
 function syncVolumeUI(){
   const v=document.getElementById('videoEl');
   const slider=document.getElementById('volSlider');
@@ -1826,9 +1879,44 @@ function renderPlayerLangs(){
   if(!wrap) return;
   const langs=currentDetail?.languages?.length ? currentDetail.languages : [];
   wrap.innerHTML = langs.length
-    ? langs.map(l=>`<button class="pchip ${l===currentLang?'active':''}" onclick="switchLang('${l.replace(/'/g,"\\'")}')">${esc(l)}</button>`).join('')
-    : '<span style="font-size:11px;color:var(--muted);font-family:\'JetBrains Mono\',monospace">No audio tracks</span>';
+    ? langs.map(l=>`<button class="pchip ${l===currentLang?'active':''}" onclick="switchLang('${l.replace(/'/g,"\'")}')">${esc(l)}</button>`).join('')
+    : '<span style="font-size:11px;color:var(--muted);font-family:\"JetBrains Mono\",monospace">No audio tracks</span>';
 }
+
+// render episode grid filtered by currentSeason
+function renderEpisodeGrid(){
+  if(!currentDetail) return;
+  const eps=currentDetail.episodes||[];
+  const seasonEps = eps.filter(e => (e.season || 1) === currentSeason);
+  const watchedCount = eps.filter(e=>isEpWatched(currentDetail.id,e.num)).length;
+  const totalSeasons = [...new Set(eps.map(e=>e.season||1))].length;
+  
+  setText('epsTitle', currentDetail.title);
+  setText('epsSub', `${totalSeasons} Season${totalSeasons>1?'s':''} · ${eps.length} Episode${eps.length===1?'':'s'}${watchedCount?` · ${watchedCount} watched`:''} · Season ${currentSeason}`);
+  
+  document.getElementById('episodeList').innerHTML = seasonEps.map(ep=>{
+    const pct=epProgressPct(currentDetail.id, ep.num);
+    const watched=isEpWatched(currentDetail.id, ep.num);
+    const state = ep.video ? (watched?'<span class="ok">● Watched</span>':'<span class="new">● Ready</span>') : '<span>Trailer only</span>';
+    return `<div class="epc ${watched?'watched':''}" data-ep="${ep.num}" onclick="playCurrent(true, ${ep.num})">
+      <div class="epc-thumb">
+        <img src="${ep.thumb||currentDetail.cover}" loading="lazy"/>
+        <span class="epc-num">EP ${ep.num}</span>
+        ${ep.duration?`<span class="epc-dur">${esc(ep.duration)}</span>`:''}
+        ${pct?`<div class="epc-bar"><i style="width:${pct}%"></i></div>`:''}
+        <div class="epc-play"><span>▶</span></div>
+      </div>
+      <div class="epc-meta">
+        <b>${esc(ep.title||`Episode ${ep.num}`)}</b>
+        <small>${state}</small>
+      </div>
+    </div>`;
+  }).join('') || `<div class="empty">No episodes in Season ${currentSeason} yet.</div>`;
+  
+  // re-mark active episode
+  markEpActive(currentEpNum);
+}
+
 function playerNextEp(){ playerNextSetup(); }
 let upNextTimer=null, upNextTo=null;
 function nextEpisodeFor(){
@@ -2024,8 +2112,8 @@ function editAnime(id){
   document.getElementById('aBannerUrl').value=a.banner||'';
   selectedLangs = (a.languages && a.languages.length) ? [...a.languages] : ['Japanese','English']; renderLangChips();
   document.getElementById('aEps').value='';
-  epRows=(a.episodes||[]).map(e=>({title:e.title, duration:e.duration||'24:00', videoFile:null, videoName:'', thumbFile:null, existingVideo:e.video||'', existingThumb:e.thumb||''}));
-  if(!epRows.length) epRows=[{title:'Episode 1', duration:'24:00', videoFile:null, videoName:'', thumbFile:null, existingVideo:'', existingThumb:''}];
+  epRows=(a.episodes||[]).map(e=>({title:e.title, duration:e.duration||'24:00', season:e.season||1, videoFile:null, videoName:'', thumbFile:null, existingVideo:e.video||'', existingThumb:e.thumb||''}));
+  if(!epRows.length) epRows=[{title:'Episode 1', duration:'24:00', season:1, videoFile:null, videoName:'', thumbFile:null, existingVideo:'', existingThumb:''}];
   // preview
   const pv=document.getElementById('pvCover'); if(pv) pv.src=a.cover; document.getElementById('uzCoverPreview').src=a.cover; document.getElementById('uzCoverPreview').classList.add('show'); document.getElementById('uzBannerPreview').src=a.banner; document.getElementById('uzBannerPreview').classList.add('show');
   setFormMode(true, a.title);
@@ -2044,8 +2132,9 @@ function renderEpBuilder(){
       <div class="ep-num">${i+1}</div>
       <div style="padding-right:28px">
         <div class="ep-row-grid">
-          <input class="input" placeholder="Title e.g. Episode ${i+1}" value="${r.title.replace(/"/g,'&quot;')}" oninput="epRows[${i}].title=this.value"/>
+          <input class="input" placeholder="Title e.g. Episode ${i+1}" value="${r.title.replace(/\"/g,'"')}" oninput="epRows[${i}].title=this.value"/>
           <input class="input" placeholder="Duration 24:00" value="${r.duration}" oninput="epRows[${i}].duration=this.value"/>
+          <select class="input" style="width:100px" onchange="epRows[${i}].season=this.value">${[1,2,3,4,5].map(s=>`<option value="${s}" ${(r.season||1)===s?'selected':''}>S${s}</option>`).join('')}</select>
         </div>
         <div class="ep-row-grid" style="margin-top:6px">
           <label class="upload-zone" style="padding:10px;min-height:56px">
@@ -2061,10 +2150,15 @@ function renderEpBuilder(){
         </div>
       </div>
       <button class="ep-remove" title="Remove" onclick="removeEpRow(${i})" ${epRows.length===1?'disabled style="opacity:.3"':''}>✕</button>
-    </div>
-  `).join('');
+    </div>`).join('');
 }
-function addEpisodeRow(){ epRows.push({title:`Episode ${epRows.length+1}`, duration:'24:00', videoFile:null, videoName:'', thumbFile:null, existingVideo:'', existingThumb:''}); renderEpBuilder(); }
+function addEpisodeRow(){ epRows.push({title:`Episode ${epRows.length+1}`, duration:'24:00', videoFile:null, videoName:'', thumbFile:null, existingVideo:'', existingThumb:'', season:1}); renderEpBuilder(); }
+function removeEpRow(i){ if(epRows.length===1) return; epRows.splice(i,1); renderEpBuilder(); }
+function onEpVideo(i, inp){ const f=inp.files[0]; if(!f) return; epRows[i].videoFile=f; epRows[i].videoName=f.name; renderEpBuilder(); }
+function onEpThumb(i, inp){ const f=inp.files[0]; if(!f) return; epRows[i].thumbFile=f; renderEpBuilder(); }
+function buildEpisodesFromBuilder(){
+  return epRows.map((r,i)=>({num:i+1, title:r.title||`Episode ${i+1}`, duration:r.duration||'24:00', season:r.season||1, thumb:r.existingThumb||'', video:r.existingVideo||''}));
+}function addEpisodeRow(){ epRows.push({title:`Episode ${epRows.length+1}`, duration:'24:00', videoFile:null, videoName:'', thumbFile:null, existingVideo:'', existingThumb:''}); renderEpBuilder(); }
 function removeEpRow(i){ if(epRows.length===1) return; epRows.splice(i,1); renderEpBuilder(); }
 function onEpVideo(i, inp){ const f=inp.files[0]; if(!f) return; epRows[i].videoFile=f; epRows[i].videoName=f.name; renderEpBuilder(); }
 function onEpThumb(i, inp){ const f=inp.files[0]; if(!f) return; epRows[i].thumbFile=f; renderEpBuilder(); }
