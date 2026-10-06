@@ -510,7 +510,7 @@ app.post('/api/anilist/sync/:localId', async (req, res) => {
 });
 
 // upload anime (admin) — now supports mp4 video uploads per episode
-app.post('/api/animes', upload.any(), (req,res)=>{
+app.post('/api/animes', upload.any(), async (req,res)=>{
   const {title, genre, desc, rating, year, episodes, languages} = req.body;
   if(!title) return res.status(400).json({error:'title required'});
   let eps = [];
@@ -545,7 +545,7 @@ app.post('/api/animes', upload.any(), (req,res)=>{
     if(eps[idx]) eps[idx].video = videoMap[k];
   });
   // also allow direct episodeVideosUrls json fallback? handled via episodes JSON
-  const animes = readAnimes();
+  const animes = await readAnimes();
   const coverUrl = coverFile ? '/uploads/'+coverFile.filename : (req.body.coverUrl || 'https://images.unsplash.com/photo-1578662996442-48f60103fc96?w=600&q=80');
   const bannerUrl = bannerFile ? '/uploads/'+bannerFile.filename : (req.body.bannerUrl || 'https://images.unsplash.com/photo-1518709268805-4e9042af9f23?w=1200&q=80');
   const loginBanner = loginBannerFile ? '/uploads/'+loginBannerFile.filename : (req.body.loginBannerUrl || '');
@@ -577,20 +577,20 @@ app.post('/api/animes', upload.any(), (req,res)=>{
     trending: false
   };
   animes.unshift(item);
-  writeAnimes(animes);
+  await writeAnimes(animes);
   res.json(item);
 });
 
-app.delete('/api/animes/:id', (req,res)=>{
-  let a = readAnimes();
+app.delete('/api/animes/:id', async (req,res)=>{
+  let a = await readAnimes();
   a = a.filter(x=>x.id!==req.params.id);
-  writeAnimes(a);
+  await writeAnimes(a);
   res.json({ok:true});
 });
 
 // edit anime (admin)
-app.put('/api/animes/:id', upload.any(), (req,res)=>{
-  const animes = readAnimes();
+app.put('/api/animes/:id', upload.any(), async (req,res)=>{
+  const animes = await readAnimes();
   const idx = animes.findIndex(x=>x.id===req.params.id);
   if(idx===-1) return res.status(404).json({error:'not found'});
   const cur = animes[idx];
