@@ -30,6 +30,24 @@ const s3Client = new S3Client({
 
 // Load animes from Archive.org S3, fallback to local file
 async function readAnimes() {
+  // Try Turso first if configured
+  if (process.env.TURSO_DATABASE_URL && process.env.TURSO_AUTH_TOKEN) {
+    try {
+      const { createClient } = await import('@libsql/client');
+      const client = createClient({
+        url: process.env.TURSO_DATABASE_URL,
+        authToken: process.env.TURSO_AUTH_TOKEN,
+      });
+      const result = await client.execute('SELECT data FROM anime_data WHERE id = 1');
+      if (result.rows.length > 0) {
+        return JSON.parse(result.rows[0].data);
+      }
+    } catch (e) {
+      console.warn('[Turso] Read failed:', e.message);
+    }
+  }
+  
+  // Fallback to Archive.org
   try {
     const cmd = new GetObjectCommand({ Bucket: ARCHIVE_BUCKET, Key: ARCHIVE_KEY });
     const res = await s3Client.send(cmd);
@@ -45,11 +63,30 @@ async function readAnimes() {
   }
 }
 
-// Write animes to Archive.org S3 + local file
+// Write animes to Archive.org S3 + local file + Turso
 async function writeAnimes(animes) {
   const json = JSON.stringify(animes, null, 2);
   // Always write local as cache
   fs.writeFileSync(DATA_FILE, json);
+  
+  // Write to Turso if configured
+  if (process.env.TURSO_DATABASE_URL && process.env.TURSO_AUTH_TOKEN) {
+    try {
+      const { createClient } = await import('@libsql/client');
+      const client = createClient({
+        url: process.env.TURSO_DATABASE_URL,
+        authToken: process.env.TURSO_AUTH_TOKEN,
+      });
+      await client.execute({
+        sql: 'INSERT OR REPLACE INTO anime_data (id, data, updated_at) VALUES (1, ?, datetime("now"))',
+        args: [json]
+      });
+      console.log('[Turso] animes.json saved');
+    } catch (e) {
+      console.error('[Turso] Write failed:', e.message);
+    }
+  }
+  
   // Write to Archive.org
   try {
     const cmd = new PutObjectCommand({
