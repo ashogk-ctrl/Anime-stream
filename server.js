@@ -384,6 +384,11 @@ app.get('/api/anilist/search', async (req, res) => {
     const data = await anilistQuery(SEARCH_ANIME_QUERY, { search: q, page: parseInt(page), perPage: parseInt(perPage) });
     res.json(data.Page.media.map(mapAniListToLocal));
   } catch (e) {
+    // Handle AniList rate limiting
+    const msg = e.message || '';
+    if (msg.includes('Too Many Requests') || msg.includes('rate limit') || msg.includes('429')) {
+      return res.status(429).json({ error: 'AniList API rate limit reached. Please wait a moment and try again.' });
+    }
     res.status(500).json({ error: e.message });
   }
 });
@@ -395,6 +400,10 @@ app.get('/api/anilist/:id', async (req, res) => {
     if (!data.Media) return res.status(404).json({ error: 'Not found' });
     res.json(mapAniListToLocal(data.Media));
   } catch (e) {
+    const msg = e.message || '';
+    if (msg.includes('Too Many Requests') || msg.includes('rate limit') || msg.includes('429')) {
+      return res.status(429).json({ error: 'AniList API rate limit reached. Please wait a moment and try again.' });
+    }
     res.status(500).json({ error: e.message });
   }
 });
@@ -415,6 +424,10 @@ app.post('/api/anilist/import', async (req, res) => {
     await writeAnimes(animes);
     res.json(anime);
   } catch (e) {
+    const msg = e.message || '';
+    if (msg.includes('Too Many Requests') || msg.includes('rate limit') || msg.includes('429')) {
+      return res.status(429).json({ error: 'AniList API rate limit reached. Please wait a moment and try again.' });
+    }
     res.status(500).json({ error: e.message });
   }
 });
