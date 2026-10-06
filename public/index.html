@@ -808,9 +808,10 @@ nav.scrolled{background:rgba(7,10,18,.72);backdrop-filter:blur(16px);border-colo
           <div class="studio-section">
                     <div class="studio-label"><i>✦</i> TITLE & IDENTITY</div>
                     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:8px">
-                      <input id="aTitle" class="input" placeholder="e.g. Chainsaw Man — Season 2" oninput="updatePreview()" style="flex:1;min-width:280px"/>
-                      <button type="button" class="btn-small" id="anilistSearchBtn" onclick="toggleAnilistSearch()" style="white-space:nowrap">🔍 Search AniList</button>
-                    </div>
+                                          <input id="aTitle" class="input" placeholder="e.g. Chainsaw Man — Season 2" oninput="updatePreview()" style="flex:1;min-width:280px"/>
+                                          <button type="button" class="btn-small" id="anilistSearchBtn" onclick="toggleAnilistSearch()" style="white-space:nowrap">🔍 Search AniList</button>
+                                          <button type="button" class="btn-small" id="anilistClearBtn" onclick="clearAnilistSearch()" style="white-space:nowrap">✕ Clear</button>
+                                        </div>
                     <div id="anilistSearchPanel" style="display:none;margin-top:8px;padding:12px;background:rgba(255,107,0,.05);border:1px solid rgba(255,107,0,.15);border-radius:12px">
                       <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:8px">
                         <input id="anilistSearchInput" class="input" placeholder="Search AniList… (e.g. demon slayer)" style="flex:1;min-width:280px" oninput="debounceAnilistSearch(this.value)"/>
@@ -2489,14 +2490,36 @@ function fillFormFromAnilist(anime) {
   document.getElementById('uzCover').classList.remove('has-file');
   document.getElementById('uzBanner').classList.remove('has-file');
   document.getElementById('previewCard').style.display = 'flex';
-  
-  updatePreview();
-  renderEpBuilder();
-  window.scrollTo({top:0, behavior:'smooth'});
-  navTo('admin');
-}
 
-// browse filters duplicate
+    updatePreview();
+    renderEpBuilder();
+    window.scrollTo({top:0, behavior:'smooth'});
+    navTo('admin');
+  }
+
+  function clearAnilistSearch() {
+    const panel = document.getElementById('anilistSearchPanel');
+    const btn = document.getElementById('anilistSearchBtn');
+    const input = document.getElementById('anilistSearchInput');
+    const results = document.getElementById('anilistResults');
+    const status = document.getElementById('anilistSearchStatus');
+  
+    // Hide panel
+    panel.style.display = 'none';
+    btn.textContent = '🔍 Search AniList';
+  
+    // Clear input and results
+    input.value = '';
+    results.innerHTML = '';
+    status.textContent = '';
+  
+    // Clear any search timer
+    if (window.anilistSearchTimer) {
+      clearTimeout(window.anilistSearchTimer);
+    }
+  }
+
+  // browse filters duplicate
 document.getElementById('browseFilters').innerHTML = ['all','Action','Adventure','Fantasy','Drama','Supernatural'].map(g=>`<button class="filter ${g==='all'?'active':''}" onclick="filterBy('${g}',this)">${g}</button>`).join('');
 // init episode builder + langs
 setTimeout(()=>{ try{ renderEpBuilder(); renderLangChips(); currentLang=localStorage.getItem('animex:lang')||'Japanese'; }catch(e){} }, 300);

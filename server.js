@@ -125,42 +125,60 @@ if(readAnimes().length===0){
   writeAnimes(seed);
 } else {
   // migrate old records to add views + trending
-  let arr=readAnimes(); let changed=false;
-  arr=arr.map(a=>{
-    let c=false;
-    if(!a.languages || !Array.isArray(a.languages) || !a.languages.length){ a={...a, languages:['Japanese','English']}; c=true; }
-    if(a.views===undefined){ a={...a, views: 0}; c=true; }
-    if(a.trending===undefined){ a={...a, trending: false}; c=true; }
-    if(c){ changed=true; return a; }
-    return a;
-  });
-  if(changed) writeAnimes(arr);
+    readAnimes().then(arr => {
+      // Ensure we're working with an array
+      const animeArray = Array.isArray(arr) ? arr : [];
+      let changed = false;
+      const migrated = animeArray.map(a => {
+        let c = false;
+        if(!a.languages || !Array.isArray(a.languages) || !a.languages.length){ a = {...a, languages:['Japanese','English']}; c = true; }
+        if(a.views===undefined){ a = {...a, views: 0}; c = true; }
+        if(a.trending===undefined){ a = {...a, trending: false}; c = true; }
+        if(c){ changed = true; return a; }
+        return a;
+      });
+      if(changed) writeAnimes(migrated);
+    }).catch(e => {
+      console.error('[Migration] Failed to migrate records:', e.message);
+    });
 }
 
 // — views / trending —
-app.get('/api/animes', (req,res)=>{
-  let list=readAnimes();
-  const sort=req.query.sort;
-  if(sort==='trending'){
-    list=[...list].sort((a,b)=> (b.trending?1:0)-(a.trending?1:0) || (b.views||0)-(a.views||0));
+app.get('/api/animes', async (req,res)=>{
+  try {
+    let list = await readAnimes();
+    const sort=req.query.sort;
+    if(sort==='trending'){
+      list=[...list].sort((a,b)=> (b.trending?1:0)-(a.trending?1:0) || (b.views||0)-(a.views||0));
+    }
+    res.json(list);
+  } catch (e) {
+    res.status(500).json({error: e.message});
   }
-  res.json(list);
 });
 
 // increment view count (called when a user opens the detail or plays an episode)
-app.post('/api/animes/:id/view', (req,res)=>{
-  let arr=readAnimes();
-  const idx=arr.findIndex(x=>x.id===req.params.id);
-  if(idx===-1) return res.status(404).json({error:'not found'});
-  arr[idx].views = (arr[idx].views||0)+1;
-  writeAnimes(arr);
-  res.json({id: arr[idx].id, views: arr[idx].views});
+app.post('/api/animes/:id/view', async (req,res)=>{
+  try {
+    let arr=await readAnimes();
+    const idx=arr.findIndex(x=>x.id===req.params.id);
+    if(idx===-1) return res.status(404).json({error:'not found'});
+    arr[idx].views = (arr[idx].views||0)+1;
+    await writeAnimes(arr);
+    res.json({id: arr[idx].id, views: arr[idx].views});
+  } catch (e) {
+    res.status(500).json({error: e.message});
+  }
 });
 
-app.get('/api/animes/:id', (req,res)=>{
-  const a = readAnimes().find(x=>x.id===req.params.id);
-  if(!a) return res.status(404).json({error:'not found'});
-  res.json(a);
+app.get('/api/animes/:id', async (req,res)=>{
+  try {
+    const a = await readAnimes().then(list => list.find(x=>x.id===req.params.id));
+    if(!a) return res.status(404).json({error:'not found'});
+    res.json(a);
+  } catch (e) {
+    res.status(500).json({error: e.message});
+  }
 });
 
 // multer / upload errors -> JSON (prevents <!DOCTYPE> crash)
@@ -178,7 +196,185 @@ app.use((err, req, res, next)=>{
   }
   next();
 });
+// AniList GraphQL queries
+const SEARCH_ANIME_QUERY = `
+  query ($search: String, $page: Int, $perPage: Int) {
+    Page (page: $page, perPage: $perPage) {
+      media (search: $search, type: ANIME, sort: [SEARCH_MATCH]) {
+        id
+        title {
+          romaji
+          english
+          native
+        }
+        description
+        coverImage {
+          large
+          medium
+        }
+        bannerImage
+        genres
+        averageScore
+        startDate {
+          year
+        }
+        episodes
+        duration
+        status
+        averageScore
+        meanScore
+        nextAiringEpisode {
+          airingAt
+          timeUntilAiring
+          episode
+        }
+        streamingEpisodes {
+          title
+          url
+          thumbnail
+          site
+        }
+        externalLinks {
+          url
+          site
+        }
+        source
+        format
+        season
+        seasonYear
+        tags {
+          name
+          rank
+        }
+      }
+    }
+  }
+`;
+
+const GET_ANIME_QUERY = `
+  query ($id: Int) {
+    Media (id: $id, type: ANIME) {
+      id
+      title {
+        romaji
+        english
+        native
+      }
+      description
+      coverImage {
+        large
+        medium
+      }
+      bannerImage
+      genres
+      averageScore
+      startDate {
+        year
+      }
+      episodes
+      duration
+      status
+      nextAiringEpisode {
+        airingAt
+        timeUntilAiring
+        episode
+      }
+      streamingEpisodes {
+        title
+        url
+        thumbnail
+        site
+      }
+      externalLinks {
+        url
+        site
+      }
+      source
+      format
+      season
+      seasonYear
+      tags {
+        name
+        rank
+      }
+    }
+  }
+`;
+
+// Function to query AniList GraphQL API
+async function anilistQuery(query, variables) {
+  const response = await fetch('https://graphql.anilist.co', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'Accept': 'application/json',
+    },
+    body: JSON.stringify({
+      query,
+      variables
+    })
+  });
+  const json = await response.json();
+  if (json.errors) {
+    throw new Error(json.errors.map(e => e.message).join('\n'));
+  }
+  return json.data;
+}
+
+// Map AniList media object to local anime object
+function mapAniListToLocal(media) {
+  if (!media) return null;
+
+  const title = media.title.english || media.title.romaji || media.title.native || 'Unknown';
+  const desc = media.description ? media.description.replace(/<[^>]*>/g, '').substring(0, 200) : 'No description';
+  const cover = media.coverImage?.large || media.coverImage?.medium || '';
+  const banner = media.bannerImage || '';
+  const rating = (media.averageScore / 10).toFixed(1); // Convert from 0-100 to 0-10
+  const year = media.startDate?.year || '2024';
+  const genres = media.genres?.join(' • ') || '';
+  const languages = ['Japanese', 'English']; // Default, could be inferred from externalLinks or streamingEpisodes
+  const episodes = [];
+  if (media.streamingEpisodes && media.streamingEpisodes.length) {
+    media.streamingEpisodes.forEach((ep, index) => {
+      episodes.push({
+        num: index + 1,
+        title: ep.title || `Episode ${index + 1}`,
+        duration: media.duration ? `${Math.floor(media.duration / 60)}:${media.duration % 60}` : '24:00',
+        thumb: ep.thumbnail || cover,
+        video: ep.url || '' // This would need to be handled differently for actual streaming
+      });
+    });
+  } else if (media.episodes) {
+    for (let i = 0; i < media.episodes; i++) {
+      episodes.push({
+        num: i + 1,
+        title: `Episode ${i + 1}`,
+        duration: media.duration ? `${Math.floor(media.duration / 60)}:${media.duration % 60}` : '24:00',
+        thumb: cover,
+        video: '' // No direct video URL from AniList; admin would need to upload
+      });
+    }
+  }
+
+  return {
+    id: media.id.toString(),
+    title,
+    genre: genres,
+    desc,
+    rating,
+    year,
+    cover,
+    banner,
+    languages,
+    episodes,
+    views: 0,
+    trending: false,
+    anilistId: media.id,
+    anilistData: media // Store full AniList data for syncing
+  };
+}
 // --- AniList Integration ---
+
 // Search AniList
 app.get('/api/anilist/search', async (req, res) => {
   console.log('[DEBUG] AniList search hit:', req.query, req.path);
@@ -211,12 +407,12 @@ app.post('/api/anilist/import', async (req, res) => {
     const data = await anilistQuery(GET_ANIME_QUERY, { id: parseInt(anilistId) });
     if (!data.Media) return res.status(404).json({ error: 'Not found' });
     const anime = mapAniListToLocal(data.Media);
-    const animes = readAnimes();
+    const animes = await readAnimes();
     // Check if already imported
     const existing = animes.find(a => a.anilistId === data.Media.id);
     if (existing) return res.status(409).json({ error: 'Already imported', anime: existing });
     animes.unshift(anime);
-    writeAnimes(animes);
+    await writeAnimes(animes);
     res.json(anime);
   } catch (e) {
     res.status(500).json({ error: e.message });
@@ -226,7 +422,7 @@ app.post('/api/anilist/import', async (req, res) => {
 // Sync episode airing schedule
 app.post('/api/anilist/sync/:localId', async (req, res) => {
   try {
-    const animes = readAnimes();
+    const animes = await readAnimes();
     const idx = animes.findIndex(a => a.id === req.params.localId);
     if (idx === -1) return res.status(404).json({ error: 'Not found locally' });
     const localAnime = animes[idx];
@@ -237,7 +433,7 @@ app.post('/api/anilist/sync/:localId', async (req, res) => {
     const mapped = mapAniListToLocal(data.Media);
     animes[idx].episodes = mapped.episodes;
     animes[idx].anilistData = mapped.anilistData;
-    writeAnimes(animes);
+    await writeAnimes(animes);
     res.json(animes[idx]);
   } catch (e) {
     res.status(500).json({ error: e.message });
