@@ -6,6 +6,10 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import { S3Client, GetObjectCommand, PutObjectCommand } from '@aws-sdk/client-s3';
 
+// AniList search cache (in-memory, 5 min TTL)
+const anilistSearchCache = new Map();
+const ANILIST_CACHE_TTL = 5 * 60 * 1000; // 5 minutes
+
 // Archive.org S3 config (from env or defaults)
 const ARCHIVE_ACCESS_KEY = process.env.ARCHIVE_ACCESS_KEY || 'pDDbXRpklF7FuvJd';
 const ARCHIVE_SECRET_KEY = process.env.ARCHIVE_SECRET_KEY || 'Yo34DeqWDQb4odqP';
@@ -375,50 +379,92 @@ function mapAniListToLocal(media) {
 }
 // --- AniList Integration ---
 
-// Search AniList
+// Search AniList (with in-memory cache)
 app.get('/api/anilist/search', async (req, res) => {
   console.log('[DEBUG] AniList search hit:', req.query, req.path);
   const { q, page = 1, perPage = 10 } = req.query;
   if (!q) return res.status(400).json({ error: 'Query required' });
+  
+  const cacheKey = `${q}:${page}:${perPage}`;
+  const cached = anilistSearchCache.get(cacheKey);
+  if (cached && Date.now() - cached.ts < ANILIST_CACHE_TTL) {
+    console.log('[CACHE] Serving from cache:', cacheKey);
+    return res.json(cached.data);
+  }
+  
   try {
     const data = await anilistQuery(SEARCH_ANIME_QUERY, { search: q, page: parseInt(page), perPage: parseInt(perPage) });
-    res.json(data.Page.media.map(mapAniListToLocal));
+    const results = data.Page.media.map(mapAniListToLocal);
+    anilistSearchCache.set(cacheKey, { data: results, ts: Date.now() });
+    res.json(results);
   } catch (e) {
     // Handle AniList rate limiting
     const msg = e.message || '';
     if (msg.includes('Too Many Requests') || msg.includes('rate limit') || msg.includes('429')) {
+      // Try to serve stale cache if available
+      if (cached) {
+        console.log('[CACHE] Serving stale cache due to rate limit:', cacheKey);
+        return res.json(cached.data);
+      }
       return res.status(429).json({ error: 'AniList API rate limit reached. Please wait a moment and try again.' });
     }
     res.status(500).json({ error: e.message });
   }
 });
 
-// Get AniList details by ID
+// Get AniList details by ID (with cache)
 app.get('/api/anilist/:id', async (req, res) => {
+  const id = req.params.id;
+  const cacheKey = `detail:${id}`;
+  const cached = anilistSearchCache.get(cacheKey);
+  if (cached && Date.now() - cached.ts < ANILIST_CACHE_TTL) {
+    console.log('[CACHE] Serving detail from cache:', cacheKey);
+    return res.json(cached.data);
+  }
+  
   try {
-    const data = await anilistQuery(GET_ANIME_QUERY, { id: parseInt(req.params.id) });
+    const data = await anilistQuery(GET_ANIME_QUERY, { id: parseInt(id) });
     if (!data.Media) return res.status(404).json({ error: 'Not found' });
-    res.json(mapAniListToLocal(data.Media));
+    const result = mapAniListToLocal(data.Media);
+    anilistSearchCache.set(cacheKey, { data: result, ts: Date.now() });
+    res.json(result);
   } catch (e) {
     const msg = e.message || '';
     if (msg.includes('Too Many Requests') || msg.includes('rate limit') || msg.includes('429')) {
+      if (cached) {
+        console.log('[CACHE] Serving stale detail cache due to rate limit:', cacheKey);
+        return res.json(cached.data);
+      }
       return res.status(429).json({ error: 'AniList API rate limit reached. Please wait a moment and try again.' });
     }
     res.status(500).json({ error: e.message });
   }
 });
 
-// Import from AniList -> create local entry
+// Import from AniList -> create local entry (with cache)
 app.post('/api/anilist/import', async (req, res) => {
   const { anilistId } = req.body;
   if (!anilistId) return res.status(400).json({ error: 'anilistId required' });
+  
+  const cacheKey = `detail:${anilistId}`;
+  const cached = anilistSearchCache.get(cacheKey);
+  
   try {
-    const data = await anilistQuery(GET_ANIME_QUERY, { id: parseInt(anilistId) });
-    if (!data.Media) return res.status(404).json({ error: 'Not found' });
-    const anime = mapAniListToLocal(data.Media);
+    // Try to use cached detail first
+    let anime;
+    if (cached && Date.now() - cached.ts < ANILIST_CACHE_TTL) {
+      console.log('[CACHE] Importing from cached detail:', cacheKey);
+      anime = cached.data;
+    } else {
+      const data = await anilistQuery(GET_ANIME_QUERY, { id: parseInt(anilistId) });
+      if (!data.Media) return res.status(404).json({ error: 'Not found' });
+      anime = mapAniListToLocal(data.Media);
+      anilistSearchCache.set(cacheKey, { data: anime, ts: Date.now() });
+    }
+    
     const animes = await readAnimes();
     // Check if already imported
-    const existing = animes.find(a => a.anilistId === data.Media.id);
+    const existing = animes.find(a => a.anilistId === parseInt(anilistId));
     if (existing) return res.status(409).json({ error: 'Already imported', anime: existing });
     animes.unshift(anime);
     await writeAnimes(animes);
@@ -426,6 +472,16 @@ app.post('/api/anilist/import', async (req, res) => {
   } catch (e) {
     const msg = e.message || '';
     if (msg.includes('Too Many Requests') || msg.includes('rate limit') || msg.includes('429')) {
+      if (cached) {
+        console.log('[CACHE] Importing from stale cache due to rate limit:', cacheKey);
+        const anime = cached.data;
+        const animes = await readAnimes();
+        const existing = animes.find(a => a.anilistId === parseInt(anilistId));
+        if (existing) return res.status(409).json({ error: 'Already imported', anime: existing });
+        animes.unshift(anime);
+        await writeAnimes(animes);
+        return res.json(anime);
+      }
       return res.status(429).json({ error: 'AniList API rate limit reached. Please wait a moment and try again.' });
     }
     res.status(500).json({ error: e.message });
