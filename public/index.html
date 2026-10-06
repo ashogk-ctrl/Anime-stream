@@ -1342,7 +1342,7 @@ const saved=JSON.parse(localStorage.getItem('animex:user')||'null');
 if(saved){ currentRole=saved.role; setTimeout(()=>enterApp(saved.role, saved.username, saved.picture||''), 1100); }
 
 // nav
-function navTo(v, opts={}){
+async function navTo(v, opts={}) {
   const push = opts.push!==false;
   // close detail if open and not going via popstate
   if(!opts.fromPop && document.getElementById('detail')?.classList.contains('show')){
@@ -1356,7 +1356,7 @@ function navTo(v, opts={}){
   document.querySelectorAll('.links a').forEach(a=>a.classList.toggle('active', a.dataset.view===v));
   window.scrollTo({top:0, behavior:'smooth'});
   if(v==='watchlist') renderWatchlist();
-  if(v==='admin'){ renderAdminList(); loadLoginHistory(); }
+  if(v==='admin'){ renderAdminList(); await loadLoginHistory(); }
   if(push){
     try{
       const hash = v==='home' ? '' : '#'+v;
@@ -2325,7 +2325,11 @@ async function loadLoginHistory(){
   try{
     loginLogs=await fetchJson('/api/logins');
     renderLoginHistory();
-  }catch(e){ console.error(e); }
+  }catch(e){ 
+    console.error('Failed to load login history:', e);
+    const el=document.getElementById('loginHistory');
+    if(el) el.innerHTML='<div class="empty" style="color:#ff6b00">Failed to load login history. <button class="btn-small" onclick="loadLoginHistory()">Retry</button></div>';
+  }
 }
 function renderLoginHistory(){
   const el=document.getElementById('loginHistory');
