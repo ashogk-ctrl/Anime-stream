@@ -948,10 +948,46 @@ nav.scrolled{background:rgba(7,10,18,.72);backdrop-filter:blur(16px);border-colo
           </div>
         </div>
         <div id="loginHistory" style="margin-top:12px;display:grid;gap:8px;max-height:420px;overflow:auto;padding-right:4px"></div>
-      </div>
-    </div>
-  </div>
-</div>
+              </div>
+              <!-- ANALYTICS DASHBOARD -->
+              <div class="panel" style="margin-top:16px">
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
+                  <h3 style="margin:0">ANALYTICS DASHBOARD — <span id="analyticsPeriod" style="color:#ffb38a;font-weight:400;font-size:12px">Last 30 Days</span></h3>
+                  <div style="display:flex;gap:8px;align-items:center">
+                    <select id="analyticsPeriodSelect" class="input" style="width:auto;min-width:160px" onchange="loadAnalytics()">
+                      <option value="7">Last 7 Days</option>
+                      <option value="30" selected>Last 30 Days</option>
+                      <option value="90">Last 90 Days</option>
+                      <option value="all">All Time</option>
+                    </select>
+                    <button class="btn-small" onclick="loadAnalytics()">🔄 Refresh</button>
+                  </div>
+                </div>
+                <div id="analyticsSummary" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-top:12px"></div>
+                <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:16px">
+                  <div>
+                    <h4 style="color:#ffb38a;margin-bottom:8px;font-size:12px;font-family:'JetBrains Mono',monospace">TOP ANIME BY VIEWS</h4>
+                    <div id="topAnimeViews" style="display:grid;gap:6px;max-height:300px;overflow:auto"></div>
+                  </div>
+                  <div>
+                    <h4 style="color:#ffb38a;margin-bottom:8px;font-size:12px;font-family:'JetBrains Mono',monospace">DAILY VIEWS CHART</h4>
+                    <div id="dailyViewsChart" style="height:300px;background:#0e1220;border:1px solid #232a44;border-radius:12px;padding:10px;position:relative"></div>
+                  </div>
+                </div>
+                <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:16px">
+                  <div>
+                    <h4 style="color:#ffb38a;margin-bottom:8px;font-size:12px;font-family:'JetBrains Mono',monospace">USER ACTIVITY</h4>
+                    <div id="userActivity" style="display:grid;gap:6px;max-height:300px;overflow:auto"></div>
+                  </div>
+                  <div>
+                    <h4 style="color:#ffb38a;margin-bottom:8px;font-size:12px;font-family:'JetBrains Mono',monospace">GENRE DISTRIBUTION</h4>
+                    <div id="genreDistribution" style="display:grid;gap:6px;max-height:300px;overflow:auto"></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
 
 <!-- DETAIL -->
 <div id="detail">
@@ -2331,6 +2367,137 @@ async function loadLoginHistory(){
     if(el) el.innerHTML='<div class="empty" style="color:#ff6b00">Failed to load login history. <button class="btn-small" onclick="loadLoginHistory()">Retry</button></div>';
   }
 }
+
+// Analytics Dashboard Functions
+async function loadAnalytics(){
+  const period = document.getElementById('analyticsPeriodSelect')?.value || '30';
+  document.getElementById('analyticsPeriod').textContent = 
+    period === '7' ? 'Last 7 Days' : period === '30' ? 'Last 30 Days' : period === '90' ? 'Last 90 Days' : 'All Time';
+  
+  try {
+    const data = await fetchJson(`/api/analytics/summary?days=${period}`);
+    renderAnalyticsSummary(data.totals);
+    renderTopAnimeViews(data.topAnime);
+    renderDailyViewsChart(data.dailyViews);
+    renderUserActivity(data.userActivity);
+    renderGenreDistribution(data.genreDistribution);
+  } catch (e) {
+    console.error('Failed to load analytics:', e);
+    toast('Failed to load analytics: ' + e.message, 'err');
+  }
+}
+
+function renderAnalyticsSummary(totals){
+  const el = document.getElementById('analyticsSummary');
+  if(!el) return;
+  el.innerHTML = `
+    <div style="background:linear-gradient(135deg,rgba(255,107,0,.15),rgba(124,92,255,.1));border:1px solid rgba(255,107,0,.3);border-radius:12px;padding:12px;text-align:center">
+      <div style="font-size:24px;font-weight:900;color:#ffb38a;font-family:'JetBrains Mono',monospace">${totals.totalViews.toLocaleString()}</div>
+      <div style="font-size:10px;color:var(--muted);font-family:'JetBrains Mono',monospace">TOTAL VIEWS</div>
+    </div>
+    <div style="background:rgba(255,255,255,.03);border:1px solid #232a44;border-radius:12px;padding:12px;text-align:center">
+      <div style="font-size:24px;font-weight:900;color:#b9b3ff;font-family:'JetBrains Mono',monospace">${totals.totalAnimes}</div>
+      <div style="font-size:10px;color:var(--muted);font-family:'JetBrains Mono',monospace">TITLES</div>
+    </div>
+    <div style="background:rgba(255,255,255,.03);border:1px solid #232a44;border-radius:12px;padding:12px;text-align:center">
+      <div style="font-size:24px;font-weight:900;color:#ffb38a;font-family:'JetBrains Mono',monospace">${totals.totalEpisodes}</div>
+      <div style="font-size:10px;color:var(--muted);font-family:'JetBrains Mono',monospace">EPISODES</div>
+    </div>
+    <div style="background:rgba(255,255,255,.03);border:1px solid #232a44;border-radius:12px;padding:12px;text-align:center">
+      <div style="font-size:24px;font-weight:900;color:#b9b3ff;font-family:'JetBrains Mono',monospace">${totals.totalUsers}</div>
+      <div style="font-size:10px;color:var(--muted);font-family:'JetBrains Mono',monospace">USERS (ALL TIME)</div>
+    </div>
+    <div style="background:rgba(255,255,255,.03);border:1px solid #232a44;border-radius:12px;padding:12px;text-align:center">
+      <div style="font-size:24px;font-weight:900;color:#ffb38a;font-family:'JetBrains Mono',monospace">${totals.recentUsers}</div>
+      <div style="font-size:10px;color:var(--muted);font-family:'JetBrains Mono',monospace">ACTIVE USERS</div>
+    </div>
+  `;
+}
+
+function renderTopAnimeViews(topAnime){
+  const el = document.getElementById('topAnimeViews');
+  if(!el) return;
+  if(!topAnime.length){ el.innerHTML = '<div class="empty">No view data</div>'; return; }
+  el.innerHTML = topAnime.map((a, i) => `
+    <div style="display:grid;grid-template-columns:40px 1fr auto;gap:10px;align-items:center;background:#0e1220;border:1px solid #232a44;border-radius:10px;padding:8px">
+      <div style="width:40px;height:40px;border-radius:6px;background:#232a44;display:grid;place-items:center;font-weight:900;color:#ffb38a;font-family:'JetBrains Mono',monospace;font-size:12px">#${i+1}</div>
+      <div style="min-width:0">
+        <div style="font-weight:800;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${a.title}</div>
+        <div style="font-size:10px;color:var(--muted)">ID: ${a.id}</div>
+      </div>
+      <div style="text-align:right">
+        <div style="font-weight:900;color:#ffb38a;font-family:'JetBrains Mono',monospace;font-size:12px">${a.views.toLocaleString()}</div>
+        <div style="font-size:10px;color:var(--muted)">VIEWS</div>
+      </div>
+    </div>
+  `).join('');
+}
+
+function renderDailyViewsChart(dailyViews){
+  const el = document.getElementById('dailyViewsChart');
+  if(!el) return;
+  if(!dailyViews.length){ el.innerHTML = '<div class="empty" style="height:100%;display:flex;align-items:center;justify-content:center">No daily data</div>'; return; }
+  
+  const maxViews = Math.max(...dailyViews.map(d => d.views));
+  const width = el.clientWidth || 500;
+  const barWidth = Math.max(2, (width - 40) / dailyViews.length - 2);
+  
+  el.innerHTML = dailyViews.map(d => `
+    <div style="display:flex;flex-direction:column;align-items:center;flex:1;min-width:${barWidth}px;height:100%;justify-content:flex-end;padding:4px 0">
+      <div style="width:${barWidth}px;height:${Math.max(4, (d.views / maxViews) * 250)}px;background:linear-gradient(180deg,#ff6b00,#ff8c32);border-radius:2px 2px 0 0;transition:height .3s"></div>
+      <div style="font-size:8px;color:var(--muted);margin-top:4px;white-space:nowrap">${d.date.split('-').slice(1).join('-')}</div>
+      <div style="font-size:8px;font-weight:800;color:#ffb38a;font-family:'JetBrains Mono',monospace">${d.views}</div>
+    </div>
+  `).join('');
+  
+  // Make it horizontal flex
+  el.style.display = 'flex';
+  el.style.alignItems = 'flex-end';
+}
+
+function renderUserActivity(userActivity){
+  const el = document.getElementById('userActivity');
+  if(!el) return;
+  if(!userActivity.length){ el.innerHTML = '<div class="empty">No recent activity</div>'; return; }
+  el.innerHTML = userActivity.map(l => `
+    <div style="display:grid;grid-template-columns:1fr auto;gap:10px;align-items:center;background:#0e1220;border:1px solid #232a44;border-radius:10px;padding:8px 10px">
+      <div>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+          <b style="font-size:12px">${l.name || l.username}</b>
+          <span style="font-size:9px;padding:2px 6px;border-radius:999px;${l.role==='admin'?'background:linear-gradient(135deg,#ff6b00,#ff8c32);color:#fff;border:none':'background:rgba(255,255,255,.06);border:1px solid #232a44;color:#9aa3c7'};font-family:'JetBrains Mono',monospace;letter-spacing:.06em">${l.role.toUpperCase()}</span>
+          <span style="font-size:9px;padding:2px 6px;border-radius:999px;background:rgba(124,92,255,.12);border:1px solid rgba(124,92,255,.22);color:#b9b3ff;font-family:'JetBrains Mono',monospace">${l.provider}</span>
+        </div>
+        <div style="color:#9aa3c7;font-size:10px;font-family:'JetBrains Mono',monospace;margin-top:2px;word-break:break-all">${l.email || l.username} • ${new Date(l.time).toLocaleString()}${l.ip ? ' • '+l.ip : ''}</div>
+      </div>
+      <div style="color:var(--muted);font-size:9px;font-family:'JetBrains Mono',monospace;text-align:right">${new Date(l.time).toLocaleDateString()}</div>
+    </div>
+  `).join('');
+}
+
+function renderGenreDistribution(genreDistribution){
+  const el = document.getElementById('genreDistribution');
+  if(!el) return;
+  if(!genreDistribution.length){ el.innerHTML = '<div class="empty">No genre data</div>'; return; }
+  const maxCount = Math.max(...genreDistribution.map(g => g.count));
+  el.innerHTML = genreDistribution.map(g => `
+    <div style="display:grid;grid-template-columns:1fr 60px auto;gap:10px;align-items:center;background:#0e1220;border:1px solid #232a44;border-radius:10px;padding:8px 10px">
+      <div style="font-weight:800;font-size:12px">${g.genre}</div>
+      <div style="font-size:10px;color:var(--muted);font-family:'JetBrains Mono',monospace;text-align:right">${g.count} anime</div>
+      <div style="height:8px;background:#232a44;border-radius:999px;overflow:hidden">
+        <div style="height:100%;width:${(g.count / maxCount) * 100}%;background:linear-gradient(90deg,#ff6b00,#ff8c32);border-radius:999px;transition:width .3s"></div>
+      </div>
+    </div>
+  `).join('');
+}
+
+// Load analytics when admin view is shown (hook into navTo)
+const originalNavTo = navTo;
+navTo = async function(v, opts={}){
+  await originalNavTo(v, opts);
+  if(v === 'admin'){
+    setTimeout(() => loadAnalytics(), 100);
+  }
+};
 function renderLoginHistory(){
   const el=document.getElementById('loginHistory');
   const countEl=document.getElementById('loginCount');

@@ -692,6 +692,97 @@ app.delete('/api/logins', (req,res)=>{
   res.json({ok:true});
 });
 
+// Analytics API endpoints
+app.get('/api/analytics/summary', async (req, res) => {
+  try {
+    const days = parseInt(req.query.days) || 30;
+    const animes = await readAnimes();
+    const logins = readLogins();
+    
+    const cutoff = Date.now() - days * 24 * 60 * 60 * 1000;
+    const recentLogins = logins.filter(l => new Date(l.time).getTime() >= cutoff);
+    
+    // Total views
+    const totalViews = animes.reduce((sum, a) => sum + (a.views || 0), 0);
+    const totalAnimes = animes.length;
+    const totalEpisodes = animes.reduce((sum, a) => sum + (a.episodes?.length || 0), 0);
+    const totalUsers = new Set(logins.map(l => l.email || l.username)).size;
+    const recentUsers = new Set(recentLogins.map(l => l.email || l.username)).size;
+    
+    // Top anime by views
+    const topAnime = [...animes]
+      .sort((a, b) => (b.views || 0) - (a.views || 0))
+      .slice(0, 10)
+      .map(a => ({ id: a.id, title: a.title, views: a.views || 0, cover: a.cover }));
+    
+    // Daily views (simulated from login activity)
+    const dailyViews = {};
+    recentLogins.forEach(l => {
+      const day = new Date(l.time).toISOString().split('T')[0];
+      dailyViews[day] = (dailyViews[day] || 0) + 1;
+    });
+    const dailyViewsArray = Object.entries(dailyViews)
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([date, count]) => ({ date, views: count }));
+    
+    // User activity
+    const userActivity = recentLogins.slice(0, 20).map(l => ({
+      name: l.name || l.username,
+      email: l.email,
+      role: l.role,
+      provider: l.provider,
+      time: l.time,
+      ip: l.ip
+    }));
+    
+    // Genre distribution
+    const genreCount = {};
+    animes.forEach(a => {
+      const genres = a.genre?.split(' • ') || [];
+      genres.forEach(g => { genreCount[g] = (genreCount[g] || 0) + 1; });
+    });
+    const genreDistribution = Object.entries(genreCount)
+      .sort(([,a], [,b]) => b - a)
+      .map(([genre, count]) => ({ genre, count }));
+    
+    res.json({
+      period: days,
+      totals: { totalViews, totalAnimes, totalEpisodes, totalUsers, recentUsers },
+      topAnime,
+      dailyViews: dailyViewsArray,
+      userActivity,
+      genreDistribution
+    });
+  } catch (e) {
+    res.status(500).json({ error: e.message });
+  }
+});
+
+// Export analytics as CSV
+app.get('/api/analytics/export', async (req, res) => {
+  try {
+    const days = parseInt(req.query.days) || 30;
+    const animes = await readAnimes();
+    
+    const rows = [
+      ['Title', 'Genre', 'Year', 'Rating', 'Views', 'Episodes', 'Trending', 'ID']
+    ];
+    animes.forEach(a => {
+      rows.push([
+        a.title, a.genre, a.year, a.rating, a.views || 0,
+        a.episodes?.length || 0, a.trending ? 'Yes' : 'No', a.id
+      ]);
+    });
+    
+    const csv = rows.map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n');
+    res.setHeader('Content-Type', 'text/csv');
+    res.setHeader('Content-Disposition', `attachment; filename="anime-analytics-${new Date().toISOString().split('T')[0]}.csv"`);
+    res.send(csv);
+  } catch (e) {
+    res.status(500).json({ error: e.message });
+  }
+});
+
 app.use((req,res,next)=>{
   if(req.path.startsWith('/api/')) return res.status(404).json({error:'not found: '+req.originalUrl});
   next();
