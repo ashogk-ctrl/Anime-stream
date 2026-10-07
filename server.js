@@ -115,18 +115,25 @@ async function readAnimes() {
 // Write animes to Neon (primary), Archive.org, Turso, local file
 async function writeAnimes(animes) {
   const json = JSON.stringify(animes, null, 2);
+  console.log('[writeAnimes] Writing', animes.length, 'animes to persistent stores');
   // Always write local as cache
   fs.writeFileSync(DATA_FILE, json);
+  console.log('[writeAnimes] Local file written');
   
   // Write to Neon (primary persistent store)
   const sql = getNeonSql();
+  console.log('[writeAnimes] Neon SQL client:', sql ? 'available' : 'NOT available (NEON_DATABASE_URL not set)');
   if (sql) {
     try {
+      console.log('[writeAnimes] Attempting Neon write...');
       await sql`INSERT INTO anime_data (id, data) VALUES (1, ${json}) ON CONFLICT (id) DO UPDATE SET data = EXCLUDED.data, updated_at = NOW()`;
       console.log('[Neon] animes.json saved');
     } catch (e) {
       console.error('[Neon] Write failed:', e.message);
+      console.error('[Neon] Full error:', e);
     }
+  } else {
+    console.log('[writeAnimes] Skipping Neon - no connection');
   }
 
   // Write to Turso if configured
