@@ -5,6 +5,7 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { S3Client, GetObjectCommand, PutObjectCommand } from '@aws-sdk/client-s3';
+import { neon } from '@neondatabase/serverless';
 
 // AniList search cache (in-memory, 5 min TTL)
 const anilistSearchCache = new Map();
@@ -17,6 +18,9 @@ const ARCHIVE_S3_ENDPOINT = 'https://s3.us.archive.org';
 const ARCHIVE_BUCKET = 'animex-tomb-raider-king';
 const ARCHIVE_KEY = 'animes.json';
 
+// Neon Postgres config (free tier: https://neon.tech)
+const NEON_DATABASE_URL = process.env.NEON_DATABASE_URL || '';
+
 // S3 client for Archive.org
 const s3Client = new S3Client({
   endpoint: ARCHIVE_S3_ENDPOINT,
@@ -28,9 +32,49 @@ const s3Client = new S3Client({
   forcePathStyle: true
 });
 
-// Load animes from Archive.org S3, fallback to local file
+// Neon SQL client (lazy init)
+let neonSql = null;
+function getNeonSql() {
+  if (!neonSql && NEON_DATABASE_URL) {
+    neonSql = neon(NEON_DATABASE_URL);
+  }
+  return neonSql;
+}
+
+// Initialize Neon table
+async function initNeonTable() {
+  const sql = getNeonSql();
+  if (!sql) return false;
+  try {
+    await sql`CREATE TABLE IF NOT EXISTS anime_data (
+      id INTEGER PRIMARY KEY DEFAULT 1,
+      data JSONB NOT NULL,
+      updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+    )`;
+    return true;
+  } catch (e) {
+    console.warn('[Neon] Table init failed:', e.message);
+    return false;
+  }
+}
+
+// Load animes from Neon (primary), fallback to Archive.org, then local file
 async function readAnimes() {
-  // Try Turso first if configured
+  // Try Neon first (primary persistent store)
+  const sql = getNeonSql();
+  if (sql) {
+    try {
+      const result = await sql`SELECT data FROM anime_data WHERE id = 1`;
+      if (result.length > 0 && result[0].data) {
+        console.log('[Neon] Loaded animes from Neon');
+        return result[0].data;
+      }
+    } catch (e) {
+      console.warn('[Neon] Read failed:', e.message);
+    }
+  }
+
+  // Try Turso if configured
   if (process.env.TURSO_DATABASE_URL && process.env.TURSO_AUTH_TOKEN) {
     try {
       const { createClient } = await import('@libsql/client');
@@ -68,12 +112,23 @@ async function readAnimes() {
   }
 }
 
-// Write animes to Archive.org S3 + local file + Turso
+// Write animes to Neon (primary), Archive.org, Turso, local file
 async function writeAnimes(animes) {
   const json = JSON.stringify(animes, null, 2);
   // Always write local as cache
   fs.writeFileSync(DATA_FILE, json);
   
+  // Write to Neon (primary persistent store)
+  const sql = getNeonSql();
+  if (sql) {
+    try {
+      await sql`INSERT INTO anime_data (id, data) VALUES (1, ${json}) ON CONFLICT (id) DO UPDATE SET data = EXCLUDED.data, updated_at = NOW()`;
+      console.log('[Neon] animes.json saved');
+    } catch (e) {
+      console.error('[Neon] Write failed:', e.message);
+    }
+  }
+
   // Write to Turso if configured
   if (process.env.TURSO_DATABASE_URL && process.env.TURSO_AUTH_TOKEN) {
     try {
@@ -119,9 +174,14 @@ fs.mkdirSync(path.dirname(DATA_FILE), {recursive:true});
 if(!fs.existsSync(DATA_FILE)) fs.writeFileSync(DATA_FILE, JSON.stringify([], null, 2));
 if(!fs.existsSync(LOG_FILE)) fs.writeFileSync(LOG_FILE, JSON.stringify([], null, 2));
 
-// Initialize: load from Archive.org on startup
+// Initialize Neon table on startup
+initNeonTable().then(ok => {
+  if (ok) console.log('[Neon] Table initialized');
+});
+
+// Initialize: load from Neon (primary) on startup
 let animesCache = [];
-readAnimes().then(a => { animesCache = a; console.log(`[Init] Loaded ${a.length} animes from Archive.org`); }).catch(e => console.error('[Init] Load failed:', e.message));
+readAnimes().then(a => { animesCache = a; console.log(`[Init] Loaded ${a.length} animes from persistent store`); }).catch(e => console.error('[Init] Load failed:', e.message));
 
 app.use(cors());
 app.use(express.json({limit:'50mb'}));
@@ -158,22 +218,25 @@ function parseLangs(v){
   } catch(e){}
   return String(v).split(',').map(s=>s.trim()).filter(Boolean);
 }
+
 // seed if empty
-if(readAnimes().length===0){
-  const seed = [
-    {id:'1', title:'Demon Slayer: Hashira Training', genre:'Action • Fantasy', desc:'Tanjiro and the Hashira begin intense training for the final battle.', cover:'https://images.unsplash.com/photo-1578662996442-48f60103fc96?w=600&q=80', banner:'https://images.unsplash.com/photo-1518709268805-4e9042af9f23?w=1200&q=80', rating:'9.1', year:'2024', languages:['Japanese','English'], episodes:[{num:1,title:'To Defeat Muzan', duration:'24:10', thumb:'https://images.unsplash.com/photo-1534447677768-be436bb09401?w=400&q=80'},{num:2,title:'Water Hashira Giyu', duration:'23:45', thumb:'https://images.unsplash.com/photo-1518709268805-4e9042af9f23?w=400&q=80'}]},
-    {id:'2', title:'Jujutsu Kaisen S2', genre:'Action • Supernatural', desc:'Gojo\'s past and the Shibuya Incident unfold.', cover:'https://images.unsplash.com/photo-1612036782180-6f0b6cd846fe?w=600&q=80', banner:'https://images.unsplash.com/photo-1601850494422-3cf14624b519?w=1200&q=80', rating:'9.3', year:'2023', languages:['Japanese','English','Hindi'], episodes:[{num:1,title:'Hidden Inventory', duration:'24:00', thumb:'https://images.unsplash.com/photo-1612036782180-6f0b6cd846fe?w=400&q=80'}]},
-    {id:'3', title:'Attack on Titan: The Final', genre:'Action • Drama', desc:'Eren\'s rumbling threatens the world.', cover:'https://images.unsplash.com/photo-1608346128025-1896b97a6fa7?w=600&q=80', banner:'https://images.unsplash.com/photo-1506744038136-46273834b3fb?w=1200&q=80', rating:'9.4', year:'2023', languages:['Japanese','English'], episodes:[{num:1,title:'The Dawn', duration:'25:12', thumb:'https://images.unsplash.com/photo-1581833971358-2c8b550f87b3?w=400&q=80'}]},
-    {id:'4', title:'One Piece: Egghead', genre:'Adventure • Fantasy', desc:'Straw Hats arrive at the futuristic Egghead Island.', cover:'https://images.unsplash.com/photo-1541560052-77ec1bbc09f7?w=600&q=80', banner:'https://images.unsplash.com/photo-1518709268805-4e9042af9f23?w=1200&q=80', rating:'9.0', year:'2024', languages:['Japanese','English'], episodes:[{num:1,title:'Egghead Arrival', duration:'24:30', thumb:'https://images.unsplash.com/photo-1541560052-77ec1bbc09f7?w=400&q=80'}]},
-    {id:'5', title:'Solo Leveling', genre:'Action • Isekai', desc:'The weakest hunter becomes the strongest.', cover:'https://images.unsplash.com/photo-1511512578047-dfb367046420?w=600&q=80', banner:'https://images.unsplash.com/photo-1534447677768-be436bb09401?w=1200&q=80', rating:'8.9', year:'2024', languages:['Japanese','English','Hindi'], episodes:[{num:1,title:'I\'m E Rank', duration:'23:50', thumb:'https://images.unsplash.com/photo-1511512578047-dfb367046420?w=400&q=80'}]},
-    {id:'6', title:'Frieren: Beyond Journey', genre:'Adventure • Fantasy', desc:"An elf mage reflects after the hero's journey ends.", cover:'https://images.unsplash.com/photo-1578662996442-48f60103fc96?w=600&q=80', banner:'https://images.unsplash.com/photo-1518709268805-4e9042af9f23?w=1200&q=80', rating:'9.2', year:'2023', languages:['Japanese','English'], episodes:[{num:1,title:"The Journey's End", duration:'24:20', thumb:'https://images.unsplash.com/photo-1578662996442-48f60103fc96?w=400&q=80'}]},
-  ];
-  writeAnimes(seed);
-} else {
-  // migrate old records to add views + trending
-    readAnimes().then(arr => {
-      // Ensure we're working with an array
-      const animeArray = Array.isArray(arr) ? arr : [];
+async function seedIfEmpty() {
+  try {
+    const animes = await readAnimes();
+    if (animes.length === 0) {
+      const seed = [
+        {id:'1', title:'Demon Slayer: Hashira Training', genre:'Action • Fantasy', desc:'Tanjiro and the Hashira begin intense training for the final battle.', cover:'https://images.unsplash.com/photo-1578662996442-48f60103fc96?w=600&q=80', banner:'https://images.unsplash.com/photo-1518709268805-4e9042af9f23?w=1200&q=80', rating:'9.1', year:'2024', languages:['Japanese','English'], episodes:[{num:1,title:'To Defeat Muzan', duration:'24:10', thumb:'https://images.unsplash.com/photo-1534447677768-be436bb09401?w=400&q=80'},{num:2,title:'Water Hashira Giyu', duration:'23:45', thumb:'https://images.unsplash.com/photo-1518709268805-4e9042af9f23?w=400&q=80'}]},
+        {id:'2', title:'Jujutsu Kaisen S2', genre:'Action • Supernatural', desc:'Gojo\'s past and the Shibuya Incident unfold.', cover:'https://images.unsplash.com/photo-1612036782180-6f0b6cd846fe?w=600&q=80', banner:'https://images.unsplash.com/photo-1601850494422-3cf14624b519?w=1200&q=80', rating:'9.3', year:'2023', languages:['Japanese','English','Hindi'], episodes:[{num:1,title:'Hidden Inventory', duration:'24:00', thumb:'https://images.unsplash.com/photo-1612036782180-6f0b6cd846fe?w=400&q=80'}]},
+        {id:'3', title:'Attack on Titan: The Final', genre:'Action • Drama', desc:'Eren\'s rumbling threatens the world.', cover:'https://images.unsplash.com/photo-1608346128025-1896b97a6fa7?w=600&q=80', banner:'https://images.unsplash.com/photo-1506744038136-46273834b3fb?w=1200&q=80', rating:'9.4', year:'2023', languages:['Japanese','English'], episodes:[{num:1,title:'The Dawn', duration:'25:12', thumb:'https://images.unsplash.com/photo-1581833971358-2c8b550f87b3?w=400&q=80'}]},
+        {id:'4', title:'One Piece: Egghead', genre:'Adventure • Fantasy', desc:'Straw Hats arrive at the futuristic Egghead Island.', cover:'https://images.unsplash.com/photo-1541560052-77ec1bbc09f7?w=600&q=80', banner:'https://images.unsplash.com/photo-1518709268805-4e9042af9f23?w=1200&q=80', rating:'9.0', year:'2024', languages:['Japanese','English'], episodes:[{num:1,title:'Egghead Arrival', duration:'24:30', thumb:'https://images.unsplash.com/photo-1541560052-77ec1bbc09f7?w=400&q=80'}]},
+        {id:'5', title:'Solo Leveling', genre:'Action • Isekai', desc:'The weakest hunter becomes the strongest.', cover:'https://images.unsplash.com/photo-1511512578047-dfb367046420?w=600&q=80', banner:'https://images.unsplash.com/photo-1534447677768-be436bb09401?w=1200&q=80', rating:'8.9', year:'2024', languages:['Japanese','English','Hindi'], episodes:[{num:1,title:'I\'m E Rank', duration:'23:50', thumb:'https://images.unsplash.com/photo-1511512578047-dfb367046420?w=400&q=80'}]},
+        {id:'6', title:'Frieren: Beyond Journey', genre:'Adventure • Fantasy', desc:"An elf mage reflects after the hero's journey ends.", cover:'https://images.unsplash.com/photo-1578662996442-48f60103fc96?w=600&q=80', banner:'https://images.unsplash.com/photo-1518709268805-4e9042af9f23?w=1200&q=80', rating:'9.2', year:'2023', languages:['Japanese','English'], episodes:[{num:1,title:"The Journey's End", duration:'24:20', thumb:'https://images.unsplash.com/photo-1578662996442-48f60103fc96?w=400&q=80'}]},
+      ];
+      await writeAnimes(seed);
+      console.log('[Seed] Seeded database with initial anime');
+    } else {
+      // migrate old records to add views + trending
+      const animeArray = Array.isArray(animes) ? animes : [];
       let changed = false;
       const migrated = animeArray.map(a => {
         let c = false;
@@ -183,11 +246,17 @@ if(readAnimes().length===0){
         if(c){ changed = true; return a; }
         return a;
       });
-      if(changed) writeAnimes(migrated);
-    }).catch(e => {
-      console.error('[Migration] Failed to migrate records:', e.message);
-    });
+      if(changed) {
+        await writeAnimes(migrated);
+        console.log('[Migration] Migrated records with views/trending');
+      }
+    }
+  } catch (e) {
+    console.error('[Seed/Migration] Failed:', e.message);
+  }
 }
+
+seedIfEmpty();
 
 // — views / trending —
 app.get('/api/animes', async (req,res)=>{
@@ -832,5 +901,5 @@ app.use((req,res,next)=>{
 
 
 
-app.listen(PORT, '0.0.0.0', ()=>console.log(`ANIME STREAM on http://localhost:${PORT} — storage: local disk`));
+app.listen(PORT, '0.0.0.0', ()=>console.log(`ANIME STREAM on http://localhost:${PORT} — storage: Neon Postgres + Archive.org`));
 // trigger redeploy
