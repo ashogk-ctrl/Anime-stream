@@ -47,12 +47,17 @@ async function readAnimes() {
     }
   }
   
-  // Fallback to Archive.org
+  // Fallback to Archive.org (direct HTTP, not S3 SDK - avoids redirect issues)
   try {
-    const cmd = new GetObjectCommand({ Bucket: ARCHIVE_BUCKET, Key: ARCHIVE_KEY });
-    const res = await s3Client.send(cmd);
-    const body = await res.Body.transformToString();
-    return JSON.parse(body);
+    const url = `https://archive.org/download/${ARCHIVE_BUCKET}/${ARCHIVE_KEY}`;
+    const res = await fetch(url);
+    if (res.ok) {
+      const body = await res.text();
+      if (body.startsWith('[')) {
+        return JSON.parse(body);
+      }
+    }
+    throw new Error('Invalid response');
   } catch (e) {
     console.warn('[Archive.org] Read failed, using local fallback:', e.message);
     try {
