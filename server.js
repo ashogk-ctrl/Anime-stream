@@ -627,6 +627,88 @@ app.post('/api/anilist/sync/:localId', async (req, res) => {
   }
 });
 
+// Get all related anime (seasons, sequels, prequels) from AniList for multi-season import
+app.get('/api/anilist/relations/:id', async (req, res) => {
+  try {
+    const id = parseInt(req.params.id);
+    const data = await anilistQuery(GET_ANIME_QUERY, { id });
+    if (!data.Media) return res.status(404).json({ error: 'Not found' });
+    
+    const media = data.Media;
+    const relations = media.relations?.edges || [];
+    const related = relations
+      .filter(e => e.relationType === 'SEQUEL' || e.relationType === 'PREQUEL' || e.relationType === 'PARENT' || e.relationType === 'ALTERNATIVE')
+      .map(e => e.node)
+      .filter(n => n.type === 'ANIME' && n.id !== id);
+    
+    // Also include the main anime
+    const all = [media, ...related].sort((a, b) => (a.startDate?.year || 9999) - (b.startDate?.year || 9999));
+    
+    const results = all.map(m => ({
+      id: m.id,
+      title: m.title.english || m.title.romaji || m.title.native,
+      year: m.startDate?.year,
+      format: m.format,
+      episodes: m.episodes,
+      status: m.status,
+      coverImage: m.coverImage?.large,
+      bannerImage: m.bannerImage,
+      genres: m.genres,
+      averageScore: m.averageScore,
+      relationType: m.id === id ? 'MAIN' : relations.find(r => r.node.id === m.id)?.relationType
+    }));
+    
+    res.json(results);
+  } catch (e) {
+    res.status(500).json({ error: e.message });
+  }
+});
+
+// Import multiple seasons from AniList as a single entry with season selector
+app.post('/api/anilist/import-multi', async (req, res) => {
+  const { anilistIds } = req.body; // array of AniList IDs
+  if (!anilistIds || !Array.isArray(anilistIds) || !anilistIds.length) {
+    return res.status(400).json({ error: 'anilistIds array required' });
+  }
+  
+  try {
+    const animes = await readAnimes();
+    const imported = [];
+    
+    for (const anilistId of anilistIds) {
+      const cacheKey = `detail:${anilistId}`;
+      const cached = anilistSearchCache.get(cacheKey);
+      
+      let anime;
+      if (cached && Date.now() - cached.ts < ANILIST_CACHE_TTL) {
+        anime = cached.data;
+      } else {
+        const data = await anilistQuery(GET_ANIME_QUERY, { id: parseInt(anilistId) });
+        if (!data.Media) continue;
+        anime = mapAniListToLocal(data.Media);
+        anilistSearchCache.set(cacheKey, { data: anime, ts: Date.now() });
+      }
+      
+      // Check if already imported
+      const existing = animes.find(a => a.anilistId === parseInt(anilistId));
+      if (existing) {
+        imported.push({ anilistId, status: 'skipped', reason: 'Already imported', anime: existing });
+        continue;
+      }
+      
+      // Add season info from AniList
+      anime.seasonNumber = anilistIds.indexOf(anilistId) + 1;
+      animes.unshift(anime);
+      imported.push({ anilistId, status: 'imported', anime });
+    }
+    
+    await writeAnimes(animes);
+    res.json({ imported, count: imported.filter(i => i.status === 'imported').length });
+  } catch (e) {
+    res.status(500).json({ error: e.message });
+  }
+});
+
 // upload anime (admin) — now supports mp4 video uploads per episode
 app.post('/api/animes', upload.any(), async (req,res)=>{
   const {title, genre, desc, rating, year, episodes, languages} = req.body;
