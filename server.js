@@ -58,15 +58,27 @@ async function initNeonTable() {
   }
 }
 
-// Load animes from Neon (primary), fallback to Archive.org, then local file
+// Load animes - local file is PRIMARY (freshest), fallback to remote stores only if local empty/corrupted
 async function readAnimes() {
-  // Try Neon first (primary persistent store)
+  // 1. Local file FIRST (always freshest - written synchronously on every upload)
+  try {
+    const local = JSON.parse(fs.readFileSync(DATA_FILE, 'utf8'));
+    if (Array.isArray(local) && local.length > 0) {
+      console.log('[readAnimes] Loaded', local.length, 'animes from LOCAL (primary)');
+      return local;
+    }
+    console.log('[readAnimes] Local file empty, trying remote stores...');
+  } catch (e) {
+    console.warn('[readAnimes] Local read failed:', e.message);
+  }
+
+  // 2. Neon (if local empty)
   const sql = getNeonSql();
   if (sql) {
     try {
       const result = await sql`SELECT data FROM anime_data WHERE id = 1`;
       if (result.length > 0 && result[0].data) {
-        console.log('[Neon] Loaded animes from Neon');
+        console.log('[Neon] Loaded animes from Neon (fallback)');
         return result[0].data;
       }
     } catch (e) {
@@ -74,7 +86,7 @@ async function readAnimes() {
     }
   }
 
-  // Try Turso if configured
+  // 3. Turso if configured
   if (process.env.TURSO_DATABASE_URL && process.env.TURSO_AUTH_TOKEN) {
     try {
       const { createClient } = await import('@libsql/client');
@@ -84,6 +96,7 @@ async function readAnimes() {
       });
       const result = await client.execute('SELECT data FROM anime_data WHERE id = 1');
       if (result.rows.length > 0) {
+        console.log('[Turso] Loaded animes from Turso (fallback)');
         return JSON.parse(result.rows[0].data);
       }
     } catch (e) {
@@ -91,25 +104,23 @@ async function readAnimes() {
     }
   }
   
-  // Fallback to Archive.org (direct HTTP, not S3 SDK - avoids redirect issues)
+  // 4. Archive.org (last resort)
   try {
     const url = `https://archive.org/download/${ARCHIVE_BUCKET}/${ARCHIVE_KEY}`;
     const res = await fetch(url);
     if (res.ok) {
       const body = await res.text();
       if (body.startsWith('[')) {
+        console.log('[Archive.org] Loaded animes from Archive.org (fallback)');
         return JSON.parse(body);
       }
     }
     throw new Error('Invalid response');
   } catch (e) {
-    console.warn('[Archive.org] Read failed, using local fallback:', e.message);
-    try {
-      return JSON.parse(fs.readFileSync(DATA_FILE, 'utf8'));
-    } catch (e2) {
-      return [];
-    }
+    console.warn('[Archive.org] Read failed:', e.message);
   }
+
+  return [];
 }
 
 // Write animes to Neon (primary), Archive.org, Turso, local file
