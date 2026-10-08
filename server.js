@@ -58,32 +58,38 @@ async function initNeonTable() {
   }
 }
 
-// Load animes - local file is PRIMARY (freshest), fallback to remote stores only if local empty/corrupted
+// Load animes - persistent stores FIRST (Neon/Archive.org), local only for dev fallback
 async function readAnimes() {
-  // 1. Local file FIRST (always freshest - written synchronously on every upload)
-  try {
-    const local = JSON.parse(fs.readFileSync(DATA_FILE, 'utf8'));
-    if (Array.isArray(local) && local.length > 0) {
-      console.log('[readAnimes] Loaded', local.length, 'animes from LOCAL (primary)');
-      return local;
-    }
-    console.log('[readAnimes] Local file empty, trying remote stores...');
-  } catch (e) {
-    console.warn('[readAnimes] Local read failed:', e.message);
-  }
+  const isRender = process.env.RENDER === 'true' || process.env.RENDER_SERVICE_NAME;
 
-  // 2. Neon (if local empty)
+  // 1. Neon (primary persistent store - real Postgres)
   const sql = getNeonSql();
   if (sql) {
     try {
       const result = await sql`SELECT data FROM anime_data WHERE id = 1`;
       if (result.length > 0 && result[0].data) {
-        console.log('[Neon] Loaded animes from Neon (fallback)');
+        console.log('[Neon] Loaded animes from Neon (primary)');
         return result[0].data;
       }
     } catch (e) {
       console.warn('[Neon] Read failed:', e.message);
     }
+  }
+
+  // 2. Archive.org (persistent, works without DB)
+  try {
+    const url = `https://archive.org/download/${ARCHIVE_BUCKET}/${ARCHIVE_KEY}`;
+    const res = await fetch(url);
+    if (res.ok) {
+      const body = await res.text();
+      if (body.startsWith('[')) {
+        console.log('[Archive.org] Loaded animes from Archive.org (primary)');
+        return JSON.parse(body);
+      }
+    }
+    throw new Error('Invalid response');
+  } catch (e) {
+    console.warn('[Archive.org] Read failed:', e.message);
   }
 
   // 3. Turso if configured
@@ -104,20 +110,16 @@ async function readAnimes() {
     }
   }
   
-  // 4. Archive.org (last resort)
+  // 4. Local file LAST (dev only - ephemeral on Render)
   try {
-    const url = `https://archive.org/download/${ARCHIVE_BUCKET}/${ARCHIVE_KEY}`;
-    const res = await fetch(url);
-    if (res.ok) {
-      const body = await res.text();
-      if (body.startsWith('[')) {
-        console.log('[Archive.org] Loaded animes from Archive.org (fallback)');
-        return JSON.parse(body);
-      }
+    const local = JSON.parse(fs.readFileSync(DATA_FILE, 'utf8'));
+    if (Array.isArray(local) && local.length > 0) {
+      console.log('[readAnimes] Loaded', local.length, 'animes from LOCAL (dev fallback)');
+      return local;
     }
-    throw new Error('Invalid response');
+    console.log('[readAnimes] Local file empty');
   } catch (e) {
-    console.warn('[Archive.org] Read failed:', e.message);
+    console.warn('[readAnimes] Local read failed:', e.message);
   }
 
   return [];
