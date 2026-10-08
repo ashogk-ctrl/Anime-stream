@@ -1576,8 +1576,9 @@ async function loadLoginPromo(){
 async function loadAnimes(){
   // skeleton
   const skel='<div class="skeleton" style="height:280px"></div>';
-  document.getElementById('trendingGrid').innerHTML = skel+skel+skel;
-  try{ animes=await fetchJson('/api/animes'); } catch(err){ console.error('loadAnimes', err); toast('Failed to load catalog: '+err.message,'err'); const skel=document.getElementById('trendingGrid'); if(skel) skel.innerHTML='<div class="empty">Failed to load — <button class="btn-small" onclick="loadAnimes()">Retry</button></div>'; return; }
+  const track=document.getElementById('trendingTrack');
+  if(track) track.innerHTML = skel+skel+skel;
+  try{ animes=await fetchJson('/api/animes'); } catch(err){ console.error('loadAnimes', err); toast('Failed to load catalog: '+err.message,'err'); const t=document.getElementById('trendingTrack'); if(t) t.innerHTML='<div class="empty">Failed to load — <button class="btn-small" onclick="loadAnimes()">Retry</button></div>'; return; }
   // sort select restore
   const sel=document.getElementById('sortSel'); if(sel) sel.value=sortMode;
   if(animes.length){
